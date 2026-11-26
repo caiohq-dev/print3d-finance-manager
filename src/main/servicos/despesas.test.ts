@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Despesa, EntradaDespesa } from '../../shared/tipos'
+import type { Despesa, EntradaDespesa, FiltroDespesas } from '../../shared/tipos'
 import { migrar } from '../db/migrar'
 import {
   atualizarDespesa,
@@ -204,7 +204,7 @@ describe('listar despesas do mês', () => {
     criar({ data: '2026-11-30', categoriaId: investimentoId, valor: '30,00' })
     criar({ data: '2026-12-01', valor: '40,00' }) // borda seguinte
 
-    const novembro = listarDespesas(banco, '2026-11')
+    const novembro = listarDespesas(banco, { mes: '2026-11' })
     expect(novembro.ok).toBe(true)
     if (!novembro.ok) return
 
@@ -215,7 +215,7 @@ describe('listar despesas do mês', () => {
     expect(novembro.dados.totalCentavos).toBe(5000)
     expect(novembro.dados.totalInvestimentoCentavos).toBe(3000)
 
-    const outubro = listarDespesas(banco, '2026-10')
+    const outubro = listarDespesas(banco, { mes: '2026-10' })
     expect(outubro.ok).toBe(true)
     if (outubro.ok) {
       expect(outubro.dados.despesas).toHaveLength(1)
@@ -223,14 +223,14 @@ describe('listar despesas do mês', () => {
       expect(outubro.dados.totalInvestimentoCentavos).toBe(0)
     }
 
-    const dezembro = listarDespesas(banco, '2026-12')
+    const dezembro = listarDespesas(banco, { mes: '2026-12' })
     expect(dezembro.ok).toBe(true)
     if (dezembro.ok) {
       expect(dezembro.dados.despesas).toHaveLength(1)
       expect(dezembro.dados.totalCentavos).toBe(4000)
     }
 
-    const vazio = listarDespesas(banco, '2027-01')
+    const vazio = listarDespesas(banco, { mes: '2027-01' })
     expect(vazio.ok).toBe(true)
     if (vazio.ok) {
       expect(vazio.dados.despesas).toEqual([])
@@ -243,7 +243,7 @@ describe('listar despesas do mês', () => {
     const primeira = criar({ data: '2026-11-10', descricao: 'Primeira' })
     const segunda = criar({ data: '2026-11-10', descricao: 'Segunda' })
 
-    const resultado = listarDespesas(banco, '2026-11')
+    const resultado = listarDespesas(banco, { mes: '2026-11' })
     expect(resultado.ok).toBe(true)
     if (resultado.ok) {
       expect(resultado.dados.despesas.map((despesa) => despesa.id)).toEqual([
@@ -251,5 +251,196 @@ describe('listar despesas do mês', () => {
         primeira.id
       ])
     }
+  })
+
+  it('mês inválido devolve erro', () => {
+    const resultado = listarDespesas(banco, { mes: '2026-13' })
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) expect(resultado.erro).toBe('Mês inválido.')
+  })
+})
+
+describe('busca e filtros', () => {
+  it('busca em descrição e fornecedor sem diferenciar maiúsculas/minúsculas, com totais filtrados', () => {
+    criar({
+      data: '2026-11-02',
+      descricao: 'Conta de luz',
+      fornecedor: 'Enel',
+      valor: '100,00'
+    })
+    criar({
+      data: '2026-11-03',
+      categoriaId: investimentoId,
+      descricao: 'Bico novo',
+      fornecedor: 'Loja do Filamento',
+      valor: '50,00'
+    })
+    criar({
+      data: '2026-10-05',
+      descricao: 'Conta de luz antiga',
+      fornecedor: 'Enel',
+      valor: '30,00'
+    })
+
+    const porFornecedor = listarDespesas(banco, { mes: '2026-11', q: 'ENEL' })
+    expect(porFornecedor.ok).toBe(true)
+    if (porFornecedor.ok) {
+      expect(porFornecedor.dados.despesas).toHaveLength(1)
+      expect(porFornecedor.dados.totalCentavos).toBe(10000)
+      expect(porFornecedor.dados.totalInvestimentoCentavos).toBe(0)
+    }
+
+    const porDescricao = listarDespesas(banco, { mes: '2026-11', q: 'bico' })
+    expect(porDescricao.ok).toBe(true)
+    if (porDescricao.ok) {
+      expect(porDescricao.dados.despesas).toHaveLength(1)
+      expect(porDescricao.dados.totalCentavos).toBe(5000)
+      expect(porDescricao.dados.totalInvestimentoCentavos).toBe(5000)
+    }
+  })
+
+  it('combina busca e categoria; e "todos" busca no histórico', () => {
+    criar({
+      data: '2026-11-02',
+      categoriaId: energiaId,
+      descricao: 'Conta de luz',
+      valor: '100,00'
+    })
+    criar({
+      data: '2026-11-03',
+      categoriaId: investimentoId,
+      descricao: 'Conta de luz da oficina',
+      valor: '50,00'
+    })
+    criar({
+      data: '2026-10-05',
+      categoriaId: energiaId,
+      descricao: 'Conta de luz antiga',
+      valor: '30,00'
+    })
+
+    const combinado = listarDespesas(banco, {
+      mes: '2026-11',
+      q: 'luz',
+      categoriaId: energiaId
+    })
+    expect(combinado.ok).toBe(true)
+    if (combinado.ok) {
+      expect(combinado.dados.despesas).toHaveLength(1)
+      expect(combinado.dados.despesas[0].descricao).toBe('Conta de luz')
+      expect(combinado.dados.totalCentavos).toBe(10000)
+    }
+
+    const todos = listarDespesas(banco, { mes: 'todos', q: 'luz', categoriaId: energiaId })
+    expect(todos.ok).toBe(true)
+    if (todos.ok) {
+      expect(todos.dados.mes).toBe('todos')
+      expect(todos.dados.despesas).toHaveLength(2)
+      expect(todos.dados.totalCentavos).toBe(13000)
+      expect(todos.dados.totalInvestimentoCentavos).toBe(0)
+    }
+  })
+
+  it('trata % e _ da busca como texto literal', () => {
+    criar({ descricao: 'Desconto de 100% na energia' })
+    criar({ descricao: 'Outra despesa' })
+    criar({ descricao: 'conta_especial' })
+
+    const porcentagem = listarDespesas(banco, { mes: '2026-11', q: '100%' })
+    expect(porcentagem.ok).toBe(true)
+    if (porcentagem.ok) {
+      expect(porcentagem.dados.despesas).toHaveLength(1)
+      expect(porcentagem.dados.despesas[0].descricao).toBe('Desconto de 100% na energia')
+    }
+
+    const sublinhado = listarDespesas(banco, { mes: '2026-11', q: 'conta_especial' })
+    expect(sublinhado.ok).toBe(true)
+    if (sublinhado.ok) expect(sublinhado.dados.despesas).toHaveLength(1)
+  })
+
+  it('filtro nulo ou com tipos errados devolve erro, não exceção', () => {
+    expect(listarDespesas(banco, null as unknown as FiltroDespesas).ok).toBe(false)
+
+    const categoriaInvalida = listarDespesas(banco, {
+      mes: '2026-11',
+      categoriaId: '1' as unknown as number
+    })
+    expect(categoriaInvalida.ok).toBe(false)
+
+    // Busca com tipo errado é ignorada, em vez de derrubar a listagem.
+    criar({ descricao: 'Despesa válida' })
+    const buscaInvalida = listarDespesas(banco, { mes: '2026-11', q: 123 as unknown as string })
+    expect(buscaInvalida.ok).toBe(true)
+    if (buscaInvalida.ok) expect(buscaInvalida.dados.despesas).toHaveLength(1)
+  })
+})
+
+describe('casos de borda', () => {
+  it('grava HTML como texto literal (nunca interpretado)', () => {
+    const despesa = criar({
+      descricao: '<b>Energia</b>',
+      fornecedor: '<script>alert(1)</script>'
+    })
+
+    expect(despesa.descricao).toBe('<b>Energia</b>')
+    expect(despesa.fornecedor).toBe('<script>alert(1)</script>')
+
+    const obtida = obterDespesa(banco, despesa.id)
+    if (obtida.ok) {
+      expect(obtida.dados.descricao).toBe('<b>Energia</b>')
+      expect(obtida.dados.fornecedor).toBe('<script>alert(1)</script>')
+    }
+  })
+
+  it('aceita valor grande (9.999.999,99)', () => {
+    const despesa = criar({ valor: '9.999.999,99' })
+    expect(despesa.valorCentavos).toBe(999999999)
+  })
+
+  it('excluir duas vezes: a segunda devolve erro amigável', () => {
+    const despesa = criar()
+
+    expect(excluirDespesa(banco, despesa.id).ok).toBe(true)
+    const segunda = excluirDespesa(banco, despesa.id)
+    expect(segunda.ok).toBe(false)
+    if (!segunda.ok) expect(segunda.erro).toContain('não encontrada')
+  })
+
+  it('payload com tipos errados devolve erro, não exceção', () => {
+    const resultado = criarDespesa(banco, {
+      data: 123,
+      categoriaId: '1',
+      descricao: null,
+      fornecedor: {},
+      valor: false,
+      observacao: []
+    } as unknown as EntradaDespesa)
+
+    expect(resultado.ok).toBe(false)
+    expect(contar()).toBe(0)
+  })
+
+  it('categoria inativa continua no histórico e pode ser usada ao editar', () => {
+    const despesa = criar({ descricao: 'Despesa antiga' })
+    banco.prepare('UPDATE categorias SET ativa = 0 WHERE id = ?').run(energiaId)
+
+    const listadas = listarDespesas(banco, { mes: '2026-11' })
+    expect(listadas.ok).toBe(true)
+    if (listadas.ok) {
+      expect(listadas.dados.despesas).toHaveLength(1)
+      expect(listadas.dados.despesas[0].categoriaNome).toBe('Energia')
+    }
+
+    const editada = atualizarDespesa(banco, {
+      id: despesa.id,
+      data: '2026-11-07',
+      categoriaId: energiaId,
+      descricao: 'Despesa antiga editada',
+      fornecedor: '',
+      valor: '15',
+      observacao: ''
+    })
+    expect(editada.ok).toBe(true)
+    if (editada.ok) expect(editada.dados.descricao).toBe('Despesa antiga editada')
   })
 })

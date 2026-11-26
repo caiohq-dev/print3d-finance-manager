@@ -1,53 +1,91 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { dataBR } from '../../../shared/datas'
 import { formatarBRL } from '../../../shared/dinheiro'
 import type { ListaVendas, Venda } from '../../../shared/tipos'
 import NavegacaoMes from '../componentes/NavegacaoMes'
-import { useMesDaUrl } from '../componentes/useMesDaUrl'
+import { useMesOuTodosDaUrl } from '../componentes/useMesDaUrl'
 import { useConfirmar } from '../componentes/useConfirmar'
+import { useValorAdiado } from '../componentes/useValorAdiado'
 
-/** Resultado do carregamento, preso ao mês pedido (mês novo = carregando de novo). */
-type Carregamento = { mes: string; lista: ListaVendas } | { mes: string; erro: string }
+/** Resultado do carregamento, preso à combinação de mês e filtros pedida. */
+type Carregamento = { chave: string; lista: ListaVendas } | { chave: string; erro: string }
 
-/** Lista de vendas do mês, com faturamento bruto, taxas e receita líquida. */
+/** Lista de vendas do mês (ou de todos), com busca, filtro e totais filtrados. */
 export default function Vendas(): React.JSX.Element {
-  const mes = useMesDaUrl()
+  const mes = useMesOuTodosDaUrl()
+  const [parametros, setParametros] = useSearchParams()
   const localizacao = useLocation()
+  const navegar = useNavigate()
+
+  const q = parametros.get('q') ?? ''
+  const canal = parametros.get('canal') ?? ''
+  const qAdiado = useValorAdiado(q.trim(), 250)
+  const canalFiltro = canal.trim()
+  const chave = `${mes}|${qAdiado}|${canalFiltro}`
+
+  const [canais, setCanais] = useState<string[]>([])
   const [carregamento, setCarregamento] = useState<Carregamento | null>(null)
   const [erroAcao, setErroAcao] = useState<string | null>(null)
   const [mensagemExclusao, setMensagemExclusao] = useState<string | null>(null)
   const { confirmar, modal } = useConfirmar()
   const botaoNova = useRef<HTMLAnchorElement>(null)
 
-  const atual = carregamento?.mes === mes ? carregamento : null
+  const atual = carregamento?.chave === chave ? carregamento : null
   const carregando = atual === null
   const lista = atual !== null && 'lista' in atual ? atual.lista : null
   const erroCarregar = atual !== null && 'erro' in atual ? atual.erro : null
   const mensagem = mensagemExclusao ?? mensagemDeSucesso(localizacao.state)
+  const temFiltros = q.trim() !== '' || canalFiltro !== ''
+  const linkNova = `/vendas/nova?mes=${mes}`
 
-  // Carga do mês: o setState acontece na resposta (callback), não no efeito.
+  // Canais para o filtro (os já usados + os sugeridos).
   useEffect(() => {
     let vivo = true
-    void window.api.vendas.listar(mes).then((resultado) => {
+    void window.api.vendas.canais().then((resultado) => {
+      if (vivo && resultado.ok) setCanais(resultado.dados)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
+
+  // Carga da lista: o setState acontece na resposta (callback), não no efeito.
+  useEffect(() => {
+    let vivo = true
+    void window.api.vendas.listar({ mes, q: qAdiado, canal: canalFiltro }).then((resultado) => {
       if (!vivo) return
       if (resultado.ok) {
-        // Mensagens de ações do mês anterior não valem mais.
+        // Mensagens de ações do mês/filtro anterior não valem mais.
         setErroAcao(null)
         setMensagemExclusao(null)
       }
       setCarregamento(
-        resultado.ok ? { mes, lista: resultado.dados } : { mes, erro: resultado.erro }
+        resultado.ok ? { chave, lista: resultado.dados } : { chave, erro: resultado.erro }
       )
     })
     return () => {
       vivo = false
     }
-  }, [mes])
+  }, [mes, qAdiado, canalFiltro, chave])
+
+  // Ctrl+N (Cmd+N no macOS) abre uma venda nova.
+  useEffect(() => {
+    function aoTeclar(evento: KeyboardEvent): void {
+      if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'n') {
+        evento.preventDefault()
+        navegar(linkNova)
+      }
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [linkNova, navegar])
 
   async function carregar(): Promise<void> {
-    const resultado = await window.api.vendas.listar(mes)
-    setCarregamento(resultado.ok ? { mes, lista: resultado.dados } : { mes, erro: resultado.erro })
+    const resultado = await window.api.vendas.listar({ mes, q: qAdiado, canal: canalFiltro })
+    setCarregamento(
+      resultado.ok ? { chave, lista: resultado.dados } : { chave, erro: resultado.erro }
+    )
   }
 
   async function excluir(venda: Venda): Promise<void> {
@@ -74,16 +112,75 @@ export default function Vendas(): React.JSX.Element {
     })
   }
 
+  function atualizarFiltro(nome: 'q' | 'canal', valor: string): void {
+    setParametros(
+      (atuais) => {
+        const novos = new URLSearchParams(atuais)
+        if (valor === '') novos.delete(nome)
+        else novos.set(nome, valor)
+        return novos
+      },
+      { replace: true }
+    )
+  }
+
+  function linkSemFiltros(): string {
+    const novos = new URLSearchParams(parametros)
+    novos.delete('q')
+    novos.delete('canal')
+    novos.set('mes', mes)
+    return `/vendas?${novos.toString()}`
+  }
+
   return (
     <section>
       <div className="cabecalho-pagina">
         <h2>Vendas</h2>
-        <Link className="botao" to={`/vendas/nova?mes=${mes}`} ref={botaoNova}>
+        <Link className="botao" to={linkNova} ref={botaoNova}>
           Nova venda
         </Link>
       </div>
 
-      <NavegacaoMes />
+      <NavegacaoMes mes={mes} permitirTodos />
+
+      <div className="filtros">
+        <label className="filtro" htmlFor="busca-vendas">
+          <span>Buscar</span>
+          <input
+            id="busca-vendas"
+            type="search"
+            value={q}
+            placeholder="Cliente ou descrição"
+            onChange={(evento) => atualizarFiltro('q', evento.target.value)}
+          />
+        </label>
+
+        <label className="filtro" htmlFor="filtro-canal">
+          <span>Canal</span>
+          <select
+            id="filtro-canal"
+            value={canal}
+            onChange={(evento) => atualizarFiltro('canal', evento.target.value)}
+          >
+            <option value="">Todos os canais</option>
+            {canais.map((sugestao) => (
+              <option key={sugestao} value={sugestao}>
+                {sugestao}
+              </option>
+            ))}
+            {canal !== '' &&
+              !canais.some((sugestao) => sugestao.toLowerCase() === canal.toLowerCase()) && (
+                <option value={canal}>{canal}</option>
+              )}
+          </select>
+        </label>
+
+        {temFiltros && (
+          <Link className="limpar-filtros" to={linkSemFiltros()}>
+            Limpar filtros
+          </Link>
+        )}
+      </div>
 
       {mensagem && (
         <p className="sucesso" role="status">
@@ -101,8 +198,12 @@ export default function Vendas(): React.JSX.Element {
         <p className="vazio">Carregando vendas…</p>
       ) : lista === null ? null : lista.vendas.length === 0 ? (
         <div className="vazio">
-          <p>Nenhuma venda neste mês.</p>
-          <Link className="botao" to={`/vendas/nova?mes=${mes}`}>
+          <p>
+            {temFiltros || mes === 'todos'
+              ? 'Nenhuma venda encontrada.'
+              : 'Nenhuma venda neste mês.'}
+          </p>
+          <Link className="botao" to={linkNova}>
             Adicionar venda
           </Link>
         </div>
@@ -132,6 +233,9 @@ export default function Vendas(): React.JSX.Element {
                 <td className="numero">{formatarBRL(venda.liquidoCentavos)}</td>
                 <td className="acoes">
                   <Link to={`/vendas/${venda.id}/editar?mes=${mes}`}>Editar</Link>
+                  <Link to={linkNova} state={{ duplicarVenda: venda }}>
+                    Duplicar
+                  </Link>
                   <button
                     type="button"
                     className="botao-perigo"

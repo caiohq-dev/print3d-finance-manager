@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { hoje } from '../../../shared/datas'
 import { centavosParaCampo } from '../../../shared/dinheiro'
 import type { CategoriaResumo, Despesa } from '../../../shared/tipos'
@@ -11,7 +11,7 @@ import {
   type ErrosPorCampo
 } from '../../../shared/validacao'
 import Campo from '../componentes/Campo'
-import { useMesDaUrl } from '../componentes/useMesDaUrl'
+import { useMesOuTodosDaUrl } from '../componentes/useMesDaUrl'
 
 /** Formulário de despesa: `/despesas/nova` e `/despesas/:id/editar`. */
 export default function DespesaForm(): React.JSX.Element {
@@ -23,8 +23,10 @@ export default function DespesaForm(): React.JSX.Element {
   const idInvalido = !ehNova && !idValido
 
   const navegar = useNavigate()
-  // Mês da lista de onde o formulário foi aberto (usado no "Voltar").
-  const mesDaLista = useMesDaUrl()
+  const localizacao = useLocation()
+  const estadoDuplicar = localizacao.state
+  // Mês (ou "todos") da lista de onde o formulário foi aberto, usado no "Voltar".
+  const mesDaLista = useMesOuTodosDaUrl()
   const voltarPara = `/despesas?mes=${mesDaLista}`
 
   const [data, setData] = useState(hoje())
@@ -37,13 +39,16 @@ export default function DespesaForm(): React.JSX.Element {
   const [categorias, setCategorias] = useState<CategoriaResumo[]>([])
   const [erros, setErros] = useState<ErrosPorCampo>({})
   const [erroGeral, setErroGeral] = useState<string | null>(null)
+  const [sucesso, setSucesso] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(!ehNova && !idInvalido)
   const [salvando, setSalvando] = useState(false)
 
-  // Carrega as categorias e, na edição, a despesa. O setState acontece na
-  // resposta (callback), não no efeito.
+  // Carrega as categorias e, na edição ou duplicação, os dados da despesa.
+  // O setState acontece na resposta (callback), não no efeito.
   useEffect(() => {
     if (idInvalido) return undefined
+
+    const duplicar = ehNova ? lerDespesaDuplicada(estadoDuplicar) : null
 
     let vivo = true
     void (async () => {
@@ -67,10 +72,14 @@ export default function DespesaForm(): React.JSX.Element {
         despesa = resultado.dados
       }
 
-      // Só categorias ativas; na edição, a categoria atual entra mesmo inativa.
+      // Só categorias ativas; na edição/duplicação, a categoria do registro
+      // entra mesmo inativa (o histórico continua editável).
       setCategorias(
         listaCategorias.dados.filter(
-          (categoria) => categoria.ativa || categoria.id === despesa?.categoriaId
+          (categoria) =>
+            categoria.ativa ||
+            categoria.id === despesa?.categoriaId ||
+            categoria.id === duplicar?.categoriaId
         )
       )
 
@@ -81,6 +90,14 @@ export default function DespesaForm(): React.JSX.Element {
         setFornecedor(despesa.fornecedor ?? '')
         setValor(centavosParaCampo(despesa.valorCentavos))
         setObservacao(despesa.observacao ?? '')
+      } else if (duplicar) {
+        // Duplicar copia os dados, mas a data é sempre hoje.
+        setData(hoje())
+        setCategoriaId(String(duplicar.categoriaId))
+        setDescricao(duplicar.descricao)
+        setFornecedor(duplicar.fornecedor ?? '')
+        setValor(centavosParaCampo(duplicar.valorCentavos))
+        setObservacao(duplicar.observacao ?? '')
       }
       setCarregando(false)
     })()
@@ -88,10 +105,14 @@ export default function DespesaForm(): React.JSX.Element {
     return () => {
       vivo = false
     }
-  }, [ehNova, idInvalido, numeroId])
+  }, [ehNova, idInvalido, numeroId, estadoDuplicar])
 
   async function salvar(evento: FormEvent<HTMLFormElement>): Promise<void> {
     evento.preventDefault()
+
+    // O botão "Salvar e adicionar outro" envia `acao=outro`.
+    const acao = new FormData(evento.currentTarget).get('acao')
+    const salvarEAdicionar = ehNova && acao === 'outro'
 
     // Resposta imediata; o main valida de novo (é a validação que vale).
     const aviso = errosPorCampo([
@@ -110,6 +131,7 @@ export default function DespesaForm(): React.JSX.Element {
 
     setErros({})
     setErroGeral(null)
+    setSucesso(null)
     setSalvando(true)
 
     const entrada = {
@@ -129,6 +151,17 @@ export default function DespesaForm(): React.JSX.Element {
       // Em erro, os campos continuam preenchidos com o que foi digitado.
       if (resultado.campos) setErros(resultado.campos)
       else setErroGeral(resultado.erro)
+      return
+    }
+
+    if (salvarEAdicionar) {
+      // Mantém data e categoria; limpa o resto para o próximo lançamento.
+      setDescricao('')
+      setFornecedor('')
+      setValor('')
+      setObservacao('')
+      setSucesso('Despesa salva. Pode lançar a próxima.')
+      document.getElementById('descricao')?.focus()
       return
     }
 
@@ -177,7 +210,23 @@ export default function DespesaForm(): React.JSX.Element {
         </p>
       )}
 
-      <form className="formulario" onSubmit={salvar} noValidate>
+      {sucesso && (
+        <p className="sucesso" role="status">
+          {sucesso}
+        </p>
+      )}
+
+      <form
+        className="formulario"
+        onSubmit={salvar}
+        onKeyDown={(evento) => {
+          if (evento.key === 'Escape') {
+            evento.preventDefault()
+            navegar(voltarPara)
+          }
+        }}
+        noValidate
+      >
         <Campo
           id="data"
           rotulo="Data"
@@ -186,7 +235,7 @@ export default function DespesaForm(): React.JSX.Element {
             type: 'date',
             value: data,
             onChange: (evento) => setData(evento.target.value),
-            autoFocus: ehNova
+            autoFocus: true
           }}
         />
 
@@ -262,9 +311,20 @@ export default function DespesaForm(): React.JSX.Element {
         />
 
         <div className="form-acoes">
-          <button type="submit" className="botao principal" disabled={salvando}>
+          <button
+            type="submit"
+            name="acao"
+            value="salvar"
+            className="botao principal"
+            disabled={salvando}
+          >
             {salvando ? 'Salvando…' : 'Salvar'}
           </button>
+          {ehNova && (
+            <button type="submit" name="acao" value="outro" className="botao" disabled={salvando}>
+              Salvar e adicionar outro
+            </button>
+          )}
           <Link className="botao" to={voltarPara}>
             Cancelar
           </Link>
@@ -272,4 +332,17 @@ export default function DespesaForm(): React.JSX.Element {
       </form>
     </section>
   )
+}
+
+/** Lê a despesa a duplicar do estado da navegação; formato inesperado é ignorado. */
+function lerDespesaDuplicada(estado: unknown): Despesa | null {
+  if (typeof estado !== 'object' || estado === null) return null
+  const despesa = (estado as { duplicarDespesa?: unknown }).duplicarDespesa
+  if (typeof despesa !== 'object' || despesa === null) return null
+
+  const candidata = despesa as Partial<Despesa>
+  if (typeof candidata.categoriaId !== 'number') return null
+  if (typeof candidata.descricao !== 'string') return null
+  if (typeof candidata.valorCentavos !== 'number') return null
+  return candidata as Despesa
 }

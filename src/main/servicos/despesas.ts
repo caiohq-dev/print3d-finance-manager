@@ -3,7 +3,13 @@
 // para poder ser testado com banco `:memory:`.
 import type { DatabaseSync } from 'node:sqlite'
 import { intervaloDoMes } from '../../shared/datas'
-import type { Despesa, EntradaDespesa, ListaDespesas, Resultado } from '../../shared/tipos'
+import type {
+  Despesa,
+  EntradaDespesa,
+  FiltroDespesas,
+  ListaDespesas,
+  Resultado
+} from '../../shared/tipos'
 import {
   data as validarData,
   obrigatorio,
@@ -41,15 +47,53 @@ const SQL_SELECT = `
   FROM despesas d
   JOIN categorias c ON c.id = d.categoria_id`
 
-/** Despesas do mês (ordem: data decrescente e, no mesmo dia, id decrescente). */
-export function listarDespesas(banco: DatabaseSync, mes: string): Resultado<ListaDespesas> {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return { ok: false, erro: MENSAGEM_MES }
+/**
+ * Despesas do mês (ou de todos os meses) aplicando busca e filtro de categoria.
+ * Ordem: data decrescente e, no mesmo dia, id decrescente.
+ * Os totais são calculados sobre as linhas que sobraram dos filtros.
+ */
+export function listarDespesas(
+  banco: DatabaseSync,
+  filtro: FiltroDespesas
+): Resultado<ListaDespesas> {
+  if (typeof filtro !== 'object' || filtro === null) return { ok: false, erro: MENSAGEM_MES }
+
+  const mes = filtro.mes
+  if (mes !== 'todos' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
+    return { ok: false, erro: MENSAGEM_MES }
+  }
+
+  const busca = typeof filtro.q === 'string' ? filtro.q.trim() : ''
+  const categoriaId = filtro.categoriaId
+  if (categoriaId !== undefined && categoriaId !== null && !ehIdCategoria(categoriaId)) {
+    return { ok: false, erro: MENSAGEM_CATEGORIA }
+  }
 
   try {
-    const [inicio, fim] = intervaloDoMes(mes)
+    const condicoes: string[] = []
+    const parametros: Array<string | number> = []
+
+    if (mes !== 'todos') {
+      const [inicio, fim] = intervaloDoMes(mes)
+      condicoes.push('d.data >= ? AND d.data < ?')
+      parametros.push(inicio, fim)
+    }
+
+    if (busca !== '') {
+      condicoes.push(`(d.descricao LIKE ? ESCAPE '!' OR d.fornecedor LIKE ? ESCAPE '!')`)
+      const padrao = `%${escaparLike(busca)}%`
+      parametros.push(padrao, padrao)
+    }
+
+    if (categoriaId !== undefined && categoriaId !== null) {
+      condicoes.push('d.categoria_id = ?')
+      parametros.push(categoriaId)
+    }
+
+    const where = condicoes.length > 0 ? ` WHERE ${condicoes.join(' AND ')}` : ''
     const linhas = banco
-      .prepare(`${SQL_SELECT} WHERE d.data >= ? AND d.data < ? ORDER BY d.data DESC, d.id DESC`)
-      .all(inicio, fim) as unknown as LinhaDespesa[]
+      .prepare(`${SQL_SELECT}${where} ORDER BY d.data DESC, d.id DESC`)
+      .all(...parametros) as unknown as LinhaDespesa[]
 
     const despesas = linhas.map(paraDespesa)
     const totalCentavos = despesas.reduce((soma, despesa) => soma + despesa.valorCentavos, 0)
@@ -158,6 +202,10 @@ type ResultadoValidacao =
   { ok: true; dados: EntradaValidada } | { ok: false; erro: string; campos: ErrosPorCampo }
 
 function validarEntrada(banco: DatabaseSync, entrada: EntradaDespesa): ResultadoValidacao {
+  if (typeof entrada !== 'object' || entrada === null) {
+    return { ok: false, erro: MENSAGEM_CAMPOS, campos: {} }
+  }
+
   const campos: ErrosPorCampo = {}
 
   const avisoData = validarData(entrada.data)
@@ -190,15 +238,25 @@ function validarEntrada(banco: DatabaseSync, entrada: EntradaDespesa): Resultado
   }
 }
 
+function ehIdCategoria(id: number): boolean {
+  return Number.isInteger(id) && id > 0
+}
+
 function categoriaExiste(banco: DatabaseSync, id: number): boolean {
-  if (!Number.isInteger(id) || id <= 0) return false
+  if (!ehIdCategoria(id)) return false
   return banco.prepare('SELECT id FROM categorias WHERE id = ?').get(id) !== undefined
 }
 
 /** Textos opcionais vazios são gravados como `NULL`, nunca como string vazia. */
-function textoOpcional(texto: string): string | null {
+function textoOpcional(texto: unknown): string | null {
+  if (typeof texto !== 'string') return null
   const limpo = texto.trim()
   return limpo === '' ? null : limpo
+}
+
+/** Escapa `%`, `_` e o próprio `!` para a busca com `LIKE ... ESCAPE '!'`. */
+function escaparLike(texto: string): string {
+  return texto.replace(/[!%_]/g, (caractere) => `!${caractere}`)
 }
 
 function paraDespesa(linha: LinhaDespesa): Despesa {

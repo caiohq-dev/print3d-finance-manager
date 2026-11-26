@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { hoje } from '../../../shared/datas'
 import { centavosParaCampo } from '../../../shared/dinheiro'
 import type { Venda } from '../../../shared/tipos'
@@ -12,7 +12,7 @@ import {
   type ErrosPorCampo
 } from '../../../shared/validacao'
 import Campo from '../componentes/Campo'
-import { useMesDaUrl } from '../componentes/useMesDaUrl'
+import { useMesOuTodosDaUrl } from '../componentes/useMesDaUrl'
 
 /** Formulário de venda: `/vendas/nova` e `/vendas/:id/editar`. */
 export default function VendaForm(): React.JSX.Element {
@@ -24,8 +24,10 @@ export default function VendaForm(): React.JSX.Element {
   const idInvalido = !ehNova && !idValido
 
   const navegar = useNavigate()
-  // Mês da lista de onde o formulário foi aberto (usado no "Voltar").
-  const mesDaLista = useMesDaUrl()
+  const localizacao = useLocation()
+  const estadoDuplicar = localizacao.state
+  // Mês (ou "todos") da lista de onde o formulário foi aberto, usado no "Voltar".
+  const mesDaLista = useMesOuTodosDaUrl()
   const voltarPara = `/vendas?mes=${mesDaLista}`
 
   const [data, setData] = useState(hoje())
@@ -39,13 +41,16 @@ export default function VendaForm(): React.JSX.Element {
   const [canais, setCanais] = useState<string[]>([])
   const [erros, setErros] = useState<ErrosPorCampo>({})
   const [erroGeral, setErroGeral] = useState<string | null>(null)
+  const [sucesso, setSucesso] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(!ehNova && !idInvalido)
   const [salvando, setSalvando] = useState(false)
 
-  // Carrega as sugestões de canal e, na edição, a venda. O setState acontece
-  // na resposta (callback), não no efeito.
+  // Carrega as sugestões de canal e, na edição ou duplicação, os dados da venda.
+  // O setState acontece na resposta (callback), não no efeito.
   useEffect(() => {
     if (idInvalido) return undefined
+
+    const duplicar = ehNova ? lerVendaDuplicada(estadoDuplicar) : null
 
     let vivo = true
     void (async () => {
@@ -74,6 +79,15 @@ export default function VendaForm(): React.JSX.Element {
         setValor(centavosParaCampo(venda.valorCentavos))
         setTaxas(centavosParaCampo(venda.taxasCentavos))
         setObservacao(venda.observacao ?? '')
+      } else if (duplicar) {
+        // Duplicar copia os dados, mas a data é sempre hoje.
+        setData(hoje())
+        setCliente(duplicar.cliente ?? '')
+        setDescricao(duplicar.descricao)
+        setCanal(duplicar.canal ?? '')
+        setValor(centavosParaCampo(duplicar.valorCentavos))
+        setTaxas(centavosParaCampo(duplicar.taxasCentavos))
+        setObservacao(duplicar.observacao ?? '')
       }
       setCarregando(false)
     })()
@@ -81,10 +95,14 @@ export default function VendaForm(): React.JSX.Element {
     return () => {
       vivo = false
     }
-  }, [ehNova, idInvalido, numeroId])
+  }, [ehNova, idInvalido, numeroId, estadoDuplicar])
 
   async function salvar(evento: FormEvent<HTMLFormElement>): Promise<void> {
     evento.preventDefault()
+
+    // O botão "Salvar e adicionar outro" envia `acao=outro`.
+    const acao = new FormData(evento.currentTarget).get('acao')
+    const salvarEAdicionar = ehNova && acao === 'outro'
 
     // Resposta imediata; o main valida de novo (é a validação que vale).
     const aviso = errosPorCampo([
@@ -100,6 +118,7 @@ export default function VendaForm(): React.JSX.Element {
 
     setErros({})
     setErroGeral(null)
+    setSucesso(null)
     setSalvando(true)
 
     const entrada = {
@@ -120,6 +139,21 @@ export default function VendaForm(): React.JSX.Element {
       // Em erro, os campos continuam preenchidos com o que foi digitado.
       if (resultado.campos) setErros(resultado.campos)
       else setErroGeral(resultado.erro)
+      return
+    }
+
+    if (salvarEAdicionar) {
+      // Mantém data e canal; limpa o resto para o próximo lançamento.
+      setCliente('')
+      setDescricao('')
+      setValor('')
+      setTaxas('')
+      setObservacao('')
+      setSucesso('Venda salva. Pode lançar a próxima.')
+      document.getElementById('descricao')?.focus()
+      // O canal digitado pode ser novo: atualiza as sugestões.
+      const canaisAtualizados = await window.api.vendas.canais()
+      if (canaisAtualizados.ok) setCanais(canaisAtualizados.dados)
       return
     }
 
@@ -168,7 +202,23 @@ export default function VendaForm(): React.JSX.Element {
         </p>
       )}
 
-      <form className="formulario" onSubmit={salvar} noValidate>
+      {sucesso && (
+        <p className="sucesso" role="status">
+          {sucesso}
+        </p>
+      )}
+
+      <form
+        className="formulario"
+        onSubmit={salvar}
+        onKeyDown={(evento) => {
+          if (evento.key === 'Escape') {
+            evento.preventDefault()
+            navegar(voltarPara)
+          }
+        }}
+        noValidate
+      >
         <Campo
           id="data"
           rotulo="Data"
@@ -177,7 +227,7 @@ export default function VendaForm(): React.JSX.Element {
             type: 'date',
             value: data,
             onChange: (evento) => setData(evento.target.value),
-            autoFocus: ehNova
+            autoFocus: true
           }}
         />
 
@@ -255,9 +305,20 @@ export default function VendaForm(): React.JSX.Element {
         />
 
         <div className="form-acoes">
-          <button type="submit" className="botao principal" disabled={salvando}>
+          <button
+            type="submit"
+            name="acao"
+            value="salvar"
+            className="botao principal"
+            disabled={salvando}
+          >
             {salvando ? 'Salvando…' : 'Salvar'}
           </button>
+          {ehNova && (
+            <button type="submit" name="acao" value="outro" className="botao" disabled={salvando}>
+              Salvar e adicionar outro
+            </button>
+          )}
           <Link className="botao" to={voltarPara}>
             Cancelar
           </Link>
@@ -265,4 +326,18 @@ export default function VendaForm(): React.JSX.Element {
       </form>
     </section>
   )
+}
+
+/** Lê a venda a duplicar do estado da navegação; formato inesperado é ignorado. */
+function lerVendaDuplicada(estado: unknown): Venda | null {
+  if (typeof estado !== 'object' || estado === null) return null
+  const venda = (estado as { duplicarVenda?: unknown }).duplicarVenda
+  if (typeof venda !== 'object' || venda === null) return null
+
+  const candidata = venda as Partial<Venda>
+  if (typeof candidata.descricao !== 'string') return null
+  if (typeof candidata.valorCentavos !== 'number' || typeof candidata.taxasCentavos !== 'number') {
+    return null
+  }
+  return candidata as Venda
 }

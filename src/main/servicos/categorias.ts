@@ -135,7 +135,7 @@ type EntradaValida =
   { ok: true; nome: string } | { ok: false; erro: string; campos: Record<string, string> }
 
 function validarNome(entrada: EntradaCategoria): EntradaValida {
-  const nome = entrada.nome.trim()
+  const nome = typeof entrada?.nome === 'string' ? entrada.nome.trim() : ''
   if (nome === '') {
     const erro = 'Informe o nome da categoria.'
     return { ok: false, erro, campos: { nome: erro } }

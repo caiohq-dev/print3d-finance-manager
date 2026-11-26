@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, app } from 'electron'
+import { BrowserWindow, Menu, app, session } from 'electron'
 import { join } from 'node:path'
 import { abrirConexao, fecharConexao } from './db/conexao'
 import { migrar } from './db/migrar'
@@ -7,6 +7,12 @@ import { registrarIpcCategorias } from './ipc/categorias'
 import { registrarIpcDespesas } from './ipc/despesas'
 import { registrarIpcResumo } from './ipc/resumo'
 import { registrarIpcVendas } from './ipc/vendas'
+import {
+  TAMANHO_MINIMO_JANELA,
+  TAMANHO_PADRAO_JANELA,
+  carregarEstadoJanela,
+  salvarEstadoJanela
+} from './janelaEstado'
 
 const emDesenvolvimento = !app.isPackaged
 
@@ -34,6 +40,13 @@ if (!podeRodar) {
     // Menu padrão do Electron só em desenvolvimento (devtools e recarregar).
     if (!emDesenvolvimento) Menu.setApplicationMenu(null)
 
+    // Nenhuma permissão de navegador (câmera, microfone, notificações etc.):
+    // o app é 100% local e não precisa de nada disso.
+    session.defaultSession.setPermissionRequestHandler((_conteudo, _permissao, permitir) =>
+      permitir(false)
+    )
+    session.defaultSession.setPermissionCheckHandler(() => false)
+
     // Banco: conexão + migrations antes de abrir a janela.
     const banco = abrirConexao()
     migrar(banco)
@@ -56,9 +69,14 @@ if (!podeRodar) {
 }
 
 function criarJanela(): BrowserWindow {
+  const estado = carregarEstadoJanela()
   const janela = new BrowserWindow({
-    width: 1024,
-    height: 700,
+    ...TAMANHO_PADRAO_JANELA,
+    ...(estado.width !== undefined && estado.height !== undefined
+      ? { width: estado.width, height: estado.height }
+      : {}),
+    ...(estado.x !== undefined && estado.y !== undefined ? { x: estado.x, y: estado.y } : {}),
+    ...TAMANHO_MINIMO_JANELA,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -66,17 +84,22 @@ function criarJanela(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      webSecurity: true
+      webSecurity: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false
     }
   })
 
+  if (estado.maximizado) janela.maximize()
   janela.on('ready-to-show', () => janela.show())
+  janela.on('close', () => salvarEstadoJanela(janela))
 
   // Nada de janelas novas (nem links externos: o app é 100% offline).
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-  // Nada de navegação para fora da página local.
+  // Nada de navegação para fora da página local nem de <webview>.
   janela.webContents.on('will-navigate', (evento) => evento.preventDefault())
+  janela.webContents.on('will-attach-webview', (evento) => evento.preventDefault())
 
   // DevTools só em desenvolvimento.
   janela.webContents.on('before-input-event', (evento, entrada) => {

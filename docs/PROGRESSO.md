@@ -2,7 +2,7 @@
 
 Este arquivo é a **memória entre sessões**. O agente lê no início e atualiza no fim de cada etapa.
 
-Última atualização: 07/11/2026 — etapa 05 concluída.
+Última atualização: 26/11/2026 — etapa 06 concluída.
 
 ## Etapas
 
@@ -11,7 +11,7 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - [x] 03 — Despesas
 - [x] 04 — Vendas
 - [x] 05 — Resumo mensal
-- [ ] 06 — Conforto e qualidade
+- [x] 06 — Conforto e qualidade
 - [ ] 07 — Backup, exportar e importar
 - [ ] 08 — Empacotamento (instalador)
 - [ ] 09 — (opcional) Insumos e calculadora de custo
@@ -65,6 +65,16 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - **Uma consulta por bloco:** indicadores em uma consulta com subselects; categorias com `GROUP BY`; canais com `GROUP BY` da expressão "Sem canal"; 12 meses em **uma consulta** com `UNION ALL` de vendas + despesas do lucro e `GROUP BY substr(data, 1, 7)`, usando intervalo `data >= ? AND data < ?`. Os meses sem movimento são preenchidos em JS (nada de 12 consultas em laço).
 - **Contrato e IPC:** tipos `ResumoIndicadores`, `DespesaCategoriaResumo`, `VendaCanalResumo`, `MesResumo` e `ResumoMensal` em `shared/tipos.ts`; handler fino em `src/main/ipc/resumo.ts` (`resumo:obter`), registrado no main e exposto como `window.api.resumo.obter(mes)`.
 - **Testes novos:** `src/main/servicos/resumo.test.ts` (9 testes) com o cenário do prompt (vendas de R$ 100,00 com R$ 10,00 de taxas e R$ 50,00 sem taxas; despesas de R$ 30,00 no lucro e R$ 200,00 de investimento) → R$ 150,00 / R$ 10,00 / R$ 140,00 / R$ 30,00 / R$ 110,00 / R$ 200,00 / 73,3%; mês vazio zerado sem divisão por zero; prejuízo (lucro −R$ 150,00 e margem −150%); vizinhos de 31/10 e 01/12 fora de novembro; 12 meses cobrindo virada de ano e meses vazios zerados; percentuais 87%/13%; agrupamento por canal com "Sem canal"; mês inválido. Total: **108 testes passando**.
+
+### Etapa 06 — o que foi feito
+
+- **Busca e filtros com estado na URL:** Vendas ganhou `?q=` (cliente/descrição) e `?canal=`; Despesas ganhou `?q=` (descrição/fornecedor) e `?categoria=`. Tudo combina com `?mes=AAAA-MM`, e `?mes=todos` consulta o histórico inteiro. A navegação de mês fica escondida em "Todos os meses" (só aparece "Ver mês atual"). Busca com atraso de 250 ms (`useValorAdiado`), link "Limpar filtros" e totais do rodapé calculados **sobre as linhas filtradas**.
+- **SQL de busca:** `LIKE ... ESCAPE '!'` em cliente/descrição e descrição/fornecedor, com `%`, `_` e `!` escapados para virarem texto literal; filtro de canal com `TRIM(canal) = ? COLLATE NOCASE`. O SQLite do `node:sqlite` já ignora maiúsculas/minúsculas em ASCII.
+- **Entrada rápida:** botão "Salvar e adicionar outro" nos formulários de nova venda/despesa (mantém data e canal/categoria, limpa o resto e devolve o foco à descrição); "Duplicar" em cada linha das listas (abre o formulário de novo registro com os dados copiados e a data de hoje); foco automático no primeiro campo; Enter envia; Esc cancela e volta para a lista; `Ctrl+N`/`Cmd+N` abre um registro novo nas telas de Vendas e Despesas.
+- **Robustez:** `src/main/ipc/registrar.ts` centraliza o `ipcMain.handle`: qualquer exceção inesperada vira `{ ok: false, erro: 'Algo deu errado. Tente de novo.' }` e é acrescentada com data/hora e stack em `<userData>/logs/erro.log`. `ErrorBoundary` no React com página amigável e botão para o Resumo; rota desconhecida mostra "Página não encontrada". Serviços e utilitários passaram a recusar entradas com tipo errado sem lançar exceção (data/mês inválidos, id inexistente, exclusão dupla, categoria inativa em despesa antiga, HTML como texto literal, valores grandes e textos longos).
+- **Segurança do Electron:** guards de payload em `src/shared/payload.ts` usados por todos os handlers (campo faltando, tipo errado, array/`null`, id inválido); `window.api` continua expondo só os métodos do contrato, sem `ipcRenderer`; `webviewTag: false`, `allowRunningInsecureContent: false`, permissões de sessão negadas, `will-attach-webview` bloqueado e CSP com `object-src`, `base-uri` e `form-action` restritos.
+- **Acabamento visual:** valores à direita com números tabulares, cabeçalho destacado, zebra leve, botões primário/perigo consistentes, lucro negativo em vermelho com `−` e positivo em verde discreto, `overflow-wrap` nas tabelas e layout responsivo para janela pequena. A janela lembra tamanho, posição e maximização em `<userData>/janela.json` (com verificação de monitor visível e tamanho mínimo).
+- **Testes novos:** `payload.test.ts` (guards dos handlers), `registrar.test.ts` (erro central + log), busca/filtros/totais/`mes: 'todos'`, `%`/`_` literais, HTML literal, valor grande, exclusão dupla, payload com tipos errados e categoria inativa em `vendas.test.ts`/`despesas.test.ts`, além de entradas não-string em `validacao.test.ts`/`dinheiro.test.ts`. Total: **142 testes passando**.
 
 ## Versões usadas
 
@@ -138,10 +148,35 @@ npm run dist       # instalador (etapa 08)
 - 07/11/2026 — **Sinal do prejuízo**: a tela troca o `-` do `Intl` por `−` (U+2212) e aplica a classe `.negativo` (vermelho), sem depender só da cor.
 - 07/11/2026 — **Investimento à parte**: o cartão de investimentos fica fora da grade dos seis indicadores, com borda tracejada e a nota "fora do cálculo do lucro"; a marca "(investimento)" usa a mesma regra da lista de despesas (não repete quando o nome já termina com ela).
 - 07/11/2026 — Nenhuma dependência nova na etapa 05.
+- 26/11/2026 — **Filtros na URL e `mes=todos`:** o estado das listas fica em `?q=`, `?canal=`, `?categoria=` e `?mes=`, então recarregar ou voltar preserva a busca. `mes=todos` é um valor especial aceito por `FiltroVendas`/`FiltroDespesas`; o serviço monta o `WHERE` sem intervalo de mês e devolve `mes: 'todos'`. A navegação de mês some nesse modo para não misturar as duas ideias.
+- 26/11/2026 — **Totais sobre as linhas filtradas:** a lista já vem inteira do serviço, então `totalCentavos`/`totalTaxasCentavos`/`totalLiquidoCentavos` (vendas) e `totalCentavos`/`totalInvestimentoCentavos` (despesas) são recalculados no mapeamento do resultado filtrado, sem um `SUM` paralelo que poderia divergir da tela.
+- 26/11/2026 — **Busca:** `LIKE ... ESCAPE '!'` com escape de `%`, `_` e `!` para que o texto digitado seja literal. O `LIKE` do SQLite dobra maiúsculas/minúsculas **só em ASCII**; acentos em caixa alta (ex.: `JOÃO` × `João`) ainda não casam. Resolver isso exigiria função própria no SQLite; ficou registrado como ideia futura para não aumentar a complexidade desta etapa.
+- 26/11/2026 — **Debounce de 250 ms no renderer** (`useValorAdiado`): o campo e a URL atualizam a cada tecla, mas a consulta ao banco só sai depois da pausa. O resultado fica preso à combinação `mês|busca|filtro` (`chave`), então uma resposta atrasada de um filtro antigo não sobrescreve a lista atual.
+- 26/11/2026 — **Duplicar por estado de navegação:** a linha manda o registro em `state` (`duplicarVenda`/`duplicarDespesa`) para a rota `/nova`; o formulário copia os campos, troca a data por `hoje()` e segue como criação normal. Não foi criado endpoint de duplicação: o serviço de criação continua sendo o único caminho de gravação.
+- 26/11/2026 — **"Salvar e adicionar outro" só em registro novo:** mantém data e canal/categoria, limpa cliente/descrição/valor/taxas/observação (venda) ou descrição/fornecedor/valor/observação (despesa) e devolve o foco à descrição. Enter continua enviando o formulário pelo primeiro botão ("Salvar"), como o usuário espera.
+- 26/11/2026 — **Erro central síncrono:** todos os serviços são síncronos, então `registrarHandler` embrulha a chamada em `try/catch` e registra canal, mensagem e stack em `<userData>/logs/erro.log` com data/hora locais. Falha ao escrever o log é engolida para nunca derrubar o app; o renderer recebe sempre a mensagem genérica `Algo deu errado. Tente de novo.`.
+- 26/11/2026 — **Guards de payload em `shared/payload.ts`:** funções puras (`ehId`, `ehTexto`, `ehEntradaVenda`, `ehFiltroDespesas` etc.) usadas antes de chamar o serviço. Elas recusam campo faltando, tipo errado, array e `null` com a mensagem amigável `Não foi possível entender os dados enviados. Tente de novo.`. A validação de regra (data real, valor > 0, categoria existente) continua no serviço, que devolve erros por campo.
+- 26/11/2026 — **Estado da janela em arquivo simples:** `<userData>/janela.json` guarda limites normais (sem contar maximizado) e o flag de maximização. Ao abrir, largura/altura são limitadas ao mínimo e a posição só é usada se pelo menos 80×80 px aparecerem em algum monitor; assim uma tela desconectada não esconde a janela. Nenhuma dependência nova.
+- 26/11/2026 — **Filtro de categoria inclui inativas:** a lista de despesas carrega todas as categorias para o filtro (com a marca "(inativa)"), porque o histórico pode ter despesas em categorias desativadas. O formulário de nova despesa continua mostrando só as ativas (e a categoria atual na edição/duplicação).
+- 26/11/2026 — **CSP e superfície do Electron:** a CSP ganhou `object-src 'none'`, `base-uri 'none'` e `form-action 'none'`; a sessão nega qualquer permissão de navegador, `webviewTag` está desligado, `will-attach-webview` é cancelado e o preload continua expondo apenas `window.api`, sem `ipcRenderer`.
+- 26/11/2026 — Nenhuma dependência nova na etapa 06.
 
 ## Pendências / dúvidas
 
-- Nenhuma impeditiva. Observações da etapa 05:
+- Nenhuma impeditiva. Observações da etapa 06:
+  - `npm run typecheck`, `npm test` (**142 testes**), `npm run build` e `npm run lint` passam (0 erros). O `npx eslint` nos arquivos novos/alterados da etapa 06 não acusa nada; o `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 06.
+  - O `npm run dev` subiu sem erro de inicialização (main, preload e renderer compilando e o Electron abrindo); o processo foi encerrado em seguida. A interação com a janela não é automatizada aqui; conferir manualmente:
+    1. Vendas → digitar parte de um cliente/descrição, escolher um canal e trocar o mês; a URL deve mostrar `?q=`, `?canal=` e `?mes=`, os totais do rodapé devem refletir só o que sobrou e "Limpar filtros" deve voltar à lista completa. Repetir em Despesas com busca e categoria (inclusive uma categoria inativa).
+    2. Clicar em "Todos os meses": a navegação `←`/`→` some, a busca passa a valer para o histórico inteiro e "Ver mês atual" volta ao mês corrente.
+    3. Lançar 10 despesas seguidas com "Salvar e adicionar outro": data e categoria devem continuar preenchidas, o foco deve voltar à descrição e cada gravação deve aparecer ao voltar para a lista.
+    4. Clicar em "Duplicar" numa venda e numa despesa: o formulário abre com os dados copiados e a data de hoje; salvar cria um registro novo.
+    5. Nas listas, testar `Ctrl+N` (ou `Cmd+N`), Enter para salvar e Esc para cancelar/voltar. Conferir o foco automático no primeiro campo ao abrir novo/editar.
+    6. Digitar `<b>teste</b>` numa descrição/cliente: deve aparecer literalmente na lista e ao reabrir. Testar um texto longo e um valor `9.999.999,99` para conferir que a tabela não quebra.
+    7. Testar data inexistente (`30/02`), mês inválido na URL (`?mes=2026-13`), id inexistente (`/vendas/999999/editar`) e excluir o mesmo registro duas vezes (a segunda deve mostrar erro amigável).
+    8. Abrir uma rota desconhecida (ex.: `#/nao-existe`): deve aparecer "Página não encontrada" com link para o Resumo. O `ErrorBoundary` só aparece se um erro de renderização escapar; não é fácil forçar na interface normal.
+    9. Redimensionar/maximizar a janela, fechar e reabrir: tamanho, posição e maximização devem ser lembrados. Testar também numa janela pequena (perto do mínimo) para conferir tabelas, filtros e botões.
+  - Limitação conhecida: a busca ignora maiúsculas/minúsculas **só em ASCII** (limite do `LIKE` do SQLite); `JOÃO` ainda não encontra `João`. Registrado em "Ideias futuras".
+- Observações da etapa 05 (continuam valendo):
   - `npm run typecheck`, `npm test` (108 testes) e `npm run build` passam. `npx eslint` nos arquivos da etapa 05 não acusa nada; o `npm run lint` do projeto segue com **0 erros** e avisos antigos de CRLF em arquivos das etapas anteriores.
   - O `npm run dev` subiu sem erro de inicialização (main, preload e renderer compilando e o Electron abrindo). A interação com a janela não é automatizada aqui; conferir manualmente:
     1. Abrir o app: a rota inicial deve cair em `/resumo` do **mês atual**, com os cartões e os três blocos.
@@ -190,6 +225,8 @@ npm run dist       # instalador (etapa 08)
 
 - Enquadrar o foco dentro do `ConfirmarModal` (Tab só entre Cancelar e Confirmar): hoje dá para sair do modal com Shift+Tab e mexer na lista por trás. Não atrapalha o uso normal — só se virar incomodação.
 
+- Busca insensível a acentos (ex.: `JOÃO` encontrar `João`): hoje o `LIKE` do SQLite só dobra ASCII. Daria para registrar uma função `sem_acento` no `node:sqlite` e usá-la no `WHERE`, se a busca começar a incomodar no uso real.
+
 ## Histórico de sessões
 
 - 06/11/2026 — etapa 01 — concluída: esqueleto rodando (janela + menu, SQLite por migrations no main, IPC tipado `app.info()`, 5 testes passando, `typecheck` ok e smoke de empacotamento aprovado).
@@ -197,3 +234,4 @@ npm run dist       # instalador (etapa 08)
 - 07/11/2026 — etapa 03 — concluída: `NavegacaoMes` reutilizável por `?mes=AAAA-MM`, CRUD de despesas ponta a ponta com validação no main, lista por mês com total e investimento, formulário com categorias ativas (e a atual na edição) e retorno ao mês da data salva; 80 testes passando, `typecheck` e `build` ok e `npm run dev` abriu sem erro de inicialização.
 - 07/11/2026 — etapa 04 — concluída: CRUD de vendas ponta a ponta (serviço, IPC, preload e contrato), lista por mês com faturamento bruto, taxas e receita líquida, formulário com sugestões de canal (`datalist`) e validação de taxas no main e na tela; 99 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 07/11/2026 — etapa 05 — concluída: tela inicial `/resumo?mes=AAAA-MM` com cartões de faturamento, taxas, receita líquida, despesas do lucro, lucro (negativo em vermelho com `−`) e margem, investimentos à parte, blocos de despesas por categoria, vendas por canal e últimos 12 meses (uma consulta por bloco, meses vazios zerados e linha de total); serviço `resumo.ts`, IPC `resumo:obter` e `window.api.resumo`; 108 testes passando (cenário do prompt incluso), `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
+- 26/11/2026 — etapa 06 — concluída: busca/filtros na URL (incluindo `?mes=todos` e totais filtrados), "Salvar e adicionar outro", "Duplicar", foco/Enter/Esc/`Ctrl+N`, erro IPC central com log em `<userData>/logs/erro.log`, `ErrorBoundary` e rota desconhecida, guards de payload em `shared/payload.ts`, revisão de segurança do Electron (CSP, permissões, webview) e acabamento visual (valores à direita, zebra, cores do lucro, janela pequena e estado da janela); 142 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.

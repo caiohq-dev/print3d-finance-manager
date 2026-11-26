@@ -22,6 +22,8 @@ const ERRO_LIMITE = 'Informe um valor de até R$ 999.999.999,99.'
  * Rejeita vazio, texto, negativo, mais de 2 casas decimais e valores acima do limite.
  */
 export function paraCentavos(texto: string): ResultadoDinheiro {
+  if (typeof texto !== 'string') return { ok: false, erro: ERRO_TEXTO }
+
   const entrada = texto.trim().replace(/^R\$\s*/i, '')
 
   if (entrada === '') return { ok: false, erro: ERRO_VAZIO }

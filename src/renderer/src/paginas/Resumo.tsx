@@ -59,7 +59,7 @@ export default function Resumo(): React.JSX.Element {
         </Link>
       </div>
 
-      <NavegacaoMes />
+      <NavegacaoMes mes={mes} />
 
       {carregando ? (
         <p className="vazio">Carregando resumo…</p>
@@ -83,6 +83,7 @@ export default function Resumo(): React.JSX.Element {
 function ConteudoResumo({ resumo }: { resumo: ResumoMensal }): React.JSX.Element {
   const indicadores = resumo.indicadores
   const negativo = indicadores.lucroCentavos < 0
+  const positivo = indicadores.lucroCentavos > 0
 
   return (
     <>
@@ -98,6 +99,7 @@ function ConteudoResumo({ resumo }: { resumo: ResumoMensal }): React.JSX.Element
           rotulo="Lucro do mês"
           valor={formatarLucro(indicadores.lucroCentavos)}
           negativo={negativo}
+          positivo={positivo}
           destaque
         />
         <Cartao rotulo="Margem" valor={formatarPercentual(indicadores.margem)} />
@@ -120,14 +122,16 @@ function Cartao(props: {
   rotulo: string
   valor: string
   negativo?: boolean
+  positivo?: boolean
   destaque?: boolean
 }): React.JSX.Element {
   const classes = ['cartao']
   if (props.destaque) classes.push('cartao-destaque')
+  const classeValor = props.negativo ? ' negativo' : props.positivo ? ' positivo' : ''
   return (
     <div className={classes.join(' ')}>
       <span className="cartao-rotulo">{props.rotulo}</span>
-      <strong className={`cartao-valor${props.negativo ? ' negativo' : ''}`}>{props.valor}</strong>
+      <strong className={`cartao-valor${classeValor}`}>{props.valor}</strong>
     </div>
   )
 }
@@ -240,7 +244,7 @@ function BlocoUltimosMeses({ meses }: { meses: MesResumo[] }): React.JSX.Element
               </td>
               <td className="numero">{formatarBRL(mes.faturamentoBrutoCentavos)}</td>
               <td className="numero">{formatarBRL(mes.despesasLucroCentavos)}</td>
-              <td className={`numero${mes.lucroCentavos < 0 ? ' negativo' : ''}`}>
+              <td className={`numero${classeLucro(mes.lucroCentavos)}`}>
                 {formatarLucro(mes.lucroCentavos)}
               </td>
             </tr>
@@ -251,7 +255,7 @@ function BlocoUltimosMeses({ meses }: { meses: MesResumo[] }): React.JSX.Element
             <td>Total dos 12 meses</td>
             <td className="numero">{formatarBRL(faturamento)}</td>
             <td className="numero">{formatarBRL(despesas)}</td>
-            <td className={`numero${lucro < 0 ? ' negativo' : ''}`}>{formatarLucro(lucro)}</td>
+            <td className={`numero${classeLucro(lucro)}`}>{formatarLucro(lucro)}</td>
           </tr>
         </tfoot>
       </table>
@@ -270,6 +274,13 @@ function formatarPercentual(valor: number): string {
 function formatarLucro(centavos: number): string {
   if (centavos >= 0) return formatarBRL(centavos)
   return `−${formatarBRL(-centavos)}`
+}
+
+/** Classe da cor do lucro: vermelho no prejuízo, verde discreto no positivo. */
+function classeLucro(centavos: number): string {
+  if (centavos < 0) return ' negativo'
+  if (centavos > 0) return ' positivo'
+  return ''
 }
 
 /**

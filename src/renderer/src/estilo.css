@@ -153,6 +153,61 @@ body {
   text-decoration: underline;
 }
 
+/* ---------- Busca e filtros ---------- */
+
+.filtros {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.filtro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.filtro input,
+.filtro select {
+  padding: 7px 9px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  font-size: 14px;
+  background: var(--painel);
+  color: var(--texto);
+}
+
+.filtro input[type='search'] {
+  min-width: 240px;
+}
+
+.filtro select {
+  min-width: 170px;
+  max-width: 100%;
+}
+
+.filtro input:focus,
+.filtro select:focus {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
+  border-color: var(--destaque);
+}
+
+.limpar-filtros {
+  align-self: center;
+  font-size: 13px;
+  color: var(--destaque);
+  text-decoration: none;
+}
+
+.limpar-filtros:hover {
+  text-decoration: underline;
+}
+
 .formulario {
   max-width: 560px;
   display: flex;
@@ -333,11 +388,21 @@ body {
   border-bottom: 1px solid var(--borda);
   text-align: left;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .tabela th {
   background: var(--destaque-fraco);
   font-weight: 600;
+}
+
+/* Zebra leve nas linhas de dados (o rodapé fica de fora). */
+.tabela tbody tr:nth-child(even) td {
+  background: #fafbfc;
+}
+
+.tabela tbody tr:hover td {
+  background: #f3f6fd;
 }
 
 .tabela tr:last-child td {
@@ -468,6 +533,31 @@ body {
   color: #b91c1c;
 }
 
+.positivo {
+  color: #166534;
+}
+
+/* ---------- Página de erro ---------- */
+
+.pagina-erro {
+  max-width: 520px;
+  margin: 60px auto;
+  padding: 24px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.pagina-erro h1 {
+  margin-top: 0;
+  font-size: 20px;
+}
+
+.pagina-erro p {
+  color: var(--texto-suave);
+}
+
 .bloco-resumo {
   margin-top: 24px;
 }
@@ -479,4 +569,33 @@ body {
 
 .bloco-resumo .tabela a {
   color: var(--destaque);
+}
+
+/* ---------- Janela pequena ---------- */
+
+@media (max-width: 760px) {
+  .conteudo {
+    padding: 12px;
+  }
+
+  .cabecalho {
+    padding: 10px 12px 0;
+  }
+
+  .menu {
+    overflow-x: auto;
+  }
+
+  .tabela th,
+  .tabela td {
+    padding: 7px 8px;
+  }
+
+  .cartoes {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .filtro input[type='search'] {
+    min-width: 180px;
+  }
 }

@@ -11,7 +11,9 @@ export type ErrosPorCampo = Record<string, string>
 
 /** Obrigatório depois de aparar espaços: `nome`, `descricao` etc. */
 export function obrigatorio(valor: string, rotulo: string): Aviso {
-  if (valor.trim() === '') return { ok: false, erro: `Informe ${rotulo}.` }
+  if (typeof valor !== 'string' || valor.trim() === '') {
+    return { ok: false, erro: `Informe ${rotulo}.` }
+  }
   return { ok: true }
 }
 
@@ -48,7 +50,8 @@ export function taxasOpcionais(
   valor: string,
   texto: string
 ): { ok: true; valorCentavos: number } | { ok: false; erro: string } {
-  if (texto.trim() === '') return { ok: true, valorCentavos: 0 }
+  // Texto vazio (ou ausente) vale 0; tipo errado cai no erro do conversor.
+  if (typeof texto === 'string' && texto.trim() === '') return { ok: true, valorCentavos: 0 }
 
   const conversao = paraCentavos(texto)
   if (!conversao.ok) return { ok: false, erro: conversao.erro }

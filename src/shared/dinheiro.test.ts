@@ -56,6 +56,16 @@ describe('paraCentavos (rejeita)', () => {
   })
 })
 
+describe('paraCentavos (tipos errados)', () => {
+  it('devolve erro em vez de lançar exceção', () => {
+    for (const entrada of [null, undefined, 123, {}, []]) {
+      const resultado = paraCentavos(entrada as unknown as string)
+      expect(resultado.ok).toBe(false)
+      if (!resultado.ok) expect(resultado.erro).toContain('Use apenas números')
+    }
+  })
+})
+
 describe('formatarBRL', () => {
   it('formata zero, positivos e negativos', () => {
     expect(formatarBRL(0)).toBe(`R$${ESPACO}0,00`)

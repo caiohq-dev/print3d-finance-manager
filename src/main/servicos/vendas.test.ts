@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { EntradaVenda, Venda } from '../../shared/tipos'
+import type { EntradaVenda, FiltroVendas, Venda } from '../../shared/tipos'
 import { migrar } from '../db/migrar'
 import {
   atualizarVenda,
@@ -204,7 +204,7 @@ describe('listar vendas do mês', () => {
     criar({ data: '2026-11-30', valor: '30,00', taxas: '3,00' })
     criar({ data: '2026-12-01', valor: '40,00', taxas: '4,00' }) // borda seguinte
 
-    const novembro = listarVendas(banco, '2026-11')
+    const novembro = listarVendas(banco, { mes: '2026-11' })
     expect(novembro.ok).toBe(true)
     if (!novembro.ok) return
 
@@ -216,7 +216,7 @@ describe('listar vendas do mês', () => {
     expect(novembro.dados.totalTaxasCentavos).toBe(500)
     expect(novembro.dados.totalLiquidoCentavos).toBe(4500)
 
-    const outubro = listarVendas(banco, '2026-10')
+    const outubro = listarVendas(banco, { mes: '2026-10' })
     expect(outubro.ok).toBe(true)
     if (outubro.ok) {
       expect(outubro.dados.vendas).toHaveLength(1)
@@ -224,14 +224,14 @@ describe('listar vendas do mês', () => {
       expect(outubro.dados.totalLiquidoCentavos).toBe(900)
     }
 
-    const dezembro = listarVendas(banco, '2026-12')
+    const dezembro = listarVendas(banco, { mes: '2026-12' })
     expect(dezembro.ok).toBe(true)
     if (dezembro.ok) {
       expect(dezembro.dados.vendas).toHaveLength(1)
       expect(dezembro.dados.totalCentavos).toBe(4000)
     }
 
-    const vazio = listarVendas(banco, '2027-01')
+    const vazio = listarVendas(banco, { mes: '2027-01' })
     expect(vazio.ok).toBe(true)
     if (vazio.ok) {
       expect(vazio.dados.vendas).toEqual([])
@@ -245,7 +245,7 @@ describe('listar vendas do mês', () => {
     const primeira = criar({ data: '2026-11-10', descricao: 'Primeira' })
     const segunda = criar({ data: '2026-11-10', descricao: 'Segunda' })
 
-    const resultado = listarVendas(banco, '2026-11')
+    const resultado = listarVendas(banco, { mes: '2026-11' })
     expect(resultado.ok).toBe(true)
     if (resultado.ok) {
       expect(resultado.dados.vendas.map((venda) => venda.id)).toEqual([segunda.id, primeira.id])
@@ -253,9 +253,163 @@ describe('listar vendas do mês', () => {
   })
 
   it('mês inválido devolve erro', () => {
-    const resultado = listarVendas(banco, '2026-13')
+    const resultado = listarVendas(banco, { mes: '2026-13' })
     expect(resultado.ok).toBe(false)
     if (!resultado.ok) expect(resultado.erro).toBe('Mês inválido.')
+  })
+})
+
+describe('busca e filtros', () => {
+  it('busca em cliente e descrição sem diferenciar maiúsculas/minúsculas, com totais filtrados', () => {
+    criar({
+      data: '2026-11-02',
+      cliente: 'Maria',
+      descricao: 'Suporte de headset',
+      canal: 'Shopee',
+      valor: '100,00',
+      taxas: '10,00'
+    })
+    criar({
+      data: '2026-11-03',
+      cliente: 'João',
+      descricao: 'Peça grande',
+      canal: 'Mercado Livre',
+      valor: '50,00',
+      taxas: '0,00'
+    })
+    criar({
+      data: '2026-10-05',
+      cliente: 'Maria',
+      descricao: 'Venda antiga',
+      canal: 'Shopee',
+      valor: '30,00',
+      taxas: '3,00'
+    })
+
+    const porCliente = listarVendas(banco, { mes: '2026-11', q: 'MARIA' })
+    expect(porCliente.ok).toBe(true)
+    if (porCliente.ok) {
+      expect(porCliente.dados.vendas).toHaveLength(1)
+      expect(porCliente.dados.totalCentavos).toBe(10000)
+      expect(porCliente.dados.totalTaxasCentavos).toBe(1000)
+      expect(porCliente.dados.totalLiquidoCentavos).toBe(9000)
+    }
+
+    const porDescricao = listarVendas(banco, { mes: '2026-11', q: 'HEADSET' })
+    expect(porDescricao.ok).toBe(true)
+    if (porDescricao.ok) {
+      expect(porDescricao.dados.vendas).toHaveLength(1)
+      expect(porDescricao.dados.vendas[0].cliente).toBe('Maria')
+    }
+  })
+
+  it('combina busca, canal e mês; e "todos" busca no histórico', () => {
+    criar({
+      data: '2026-11-02',
+      cliente: 'Maria',
+      descricao: 'Suporte',
+      canal: 'Shopee',
+      valor: '100,00'
+    })
+    criar({
+      data: '2026-11-03',
+      cliente: 'Maria',
+      descricao: 'Peça grande',
+      canal: 'Mercado Livre',
+      valor: '50,00'
+    })
+    criar({
+      data: '2026-10-05',
+      cliente: 'Maria',
+      descricao: 'Venda antiga',
+      canal: 'Shopee',
+      valor: '30,00'
+    })
+
+    const combinado = listarVendas(banco, { mes: '2026-11', q: 'maria', canal: 'shopee' })
+    expect(combinado.ok).toBe(true)
+    if (combinado.ok) {
+      expect(combinado.dados.vendas).toHaveLength(1)
+      expect(combinado.dados.vendas[0].descricao).toBe('Suporte')
+      expect(combinado.dados.totalCentavos).toBe(10000)
+    }
+
+    const todos = listarVendas(banco, { mes: 'todos', q: 'maria', canal: 'shopee' })
+    expect(todos.ok).toBe(true)
+    if (todos.ok) {
+      expect(todos.dados.mes).toBe('todos')
+      expect(todos.dados.vendas).toHaveLength(2)
+      expect(todos.dados.totalCentavos).toBe(13000)
+    }
+  })
+
+  it('trata % e _ da busca como texto literal', () => {
+    criar({ descricao: '100% algodão', cliente: 'Ana' })
+    criar({ descricao: 'Outra venda', cliente: 'Bia' })
+    criar({ descricao: 'medida_especial', cliente: 'Caio' })
+
+    const porcentagem = listarVendas(banco, { mes: '2026-11', q: '100%' })
+    expect(porcentagem.ok).toBe(true)
+    if (porcentagem.ok) {
+      expect(porcentagem.dados.vendas).toHaveLength(1)
+      expect(porcentagem.dados.vendas[0].descricao).toBe('100% algodão')
+    }
+
+    const sublinhado = listarVendas(banco, { mes: '2026-11', q: 'medida_especial' })
+    expect(sublinhado.ok).toBe(true)
+    if (sublinhado.ok) expect(sublinhado.dados.vendas).toHaveLength(1)
+  })
+
+  it('filtro nulo devolve erro, não exceção', () => {
+    const resultado = listarVendas(banco, null as unknown as FiltroVendas)
+    expect(resultado.ok).toBe(false)
+  })
+})
+
+describe('casos de borda', () => {
+  it('grava HTML como texto literal (nunca interpretado)', () => {
+    const venda = criar({
+      cliente: '<b>Maria</b>',
+      descricao: '<script>alert(1)</script>'
+    })
+
+    expect(venda.cliente).toBe('<b>Maria</b>')
+    expect(venda.descricao).toBe('<script>alert(1)</script>')
+
+    const obtida = obterVenda(banco, venda.id)
+    if (obtida.ok) {
+      expect(obtida.dados.cliente).toBe('<b>Maria</b>')
+      expect(obtida.dados.descricao).toBe('<script>alert(1)</script>')
+    }
+  })
+
+  it('aceita valor grande (9.999.999,99)', () => {
+    const venda = criar({ valor: '9.999.999,99' })
+    expect(venda.valorCentavos).toBe(999999999)
+  })
+
+  it('excluir duas vezes: a segunda devolve erro amigável', () => {
+    const venda = criar()
+
+    expect(excluirVenda(banco, venda.id).ok).toBe(true)
+    const segunda = excluirVenda(banco, venda.id)
+    expect(segunda.ok).toBe(false)
+    if (!segunda.ok) expect(segunda.erro).toContain('não encontrada')
+  })
+
+  it('payload com tipos errados devolve erro, não exceção', () => {
+    const resultado = criarVenda(banco, {
+      data: 123,
+      cliente: {},
+      descricao: null,
+      canal: [],
+      valor: false,
+      taxas: {},
+      observacao: 9
+    } as unknown as EntradaVenda)
+
+    expect(resultado.ok).toBe(false)
+    expect(contar()).toBe(0)
   })
 })
 

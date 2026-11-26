@@ -30,6 +30,7 @@ export function mesAtual(): string {
 
 /** `2026-11-06` → `06/11/2026`. Texto que não é data volta como está. */
 export function dataBR(texto: string): string {
+  if (typeof texto !== 'string') return ''
   const partes = texto.split('-')
   if (partes.length !== 3) return texto
   const [ano, mes, dia] = partes
@@ -38,6 +39,7 @@ export function dataBR(texto: string): string {
 
 /** `2026-11` → `novembro de 2026`. Texto que não é mês volta como está. */
 export function nomeDoMes(mes: string): string {
+  if (typeof mes !== 'string') return ''
   const partes = mes.split('-')
   if (partes.length !== 2) return mes
   const [ano, textoMes] = partes
@@ -70,11 +72,12 @@ export function intervaloDoMes(mes: string): [string, string] {
 
 /** Devolve o texto se for um mês válido (`AAAA-MM`); senão, o mês atual. */
 export function mesValidoOuAtual(texto: string): string {
-  return ehMesValido(texto) ? texto : mesAtual()
+  return typeof texto === 'string' && ehMesValido(texto) ? texto : mesAtual()
 }
 
 /** `true` se a data for válida de verdade (rejeita `2026-02-30`). */
 export function dataValida(texto: string): boolean {
+  if (typeof texto !== 'string') return false
   const partes = texto.split('-')
   if (partes.length !== 3) return false
   const [ano, mes, dia] = partes
@@ -96,7 +99,7 @@ export function dataValida(texto: string): boolean {
 }
 
 function ehMesValido(texto: string): boolean {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(texto)
+  return typeof texto === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(texto)
 }
 
 /** Quebra o mês em `[ano, mes]`; entrada inválida vira o mês atual (nunca lança). */

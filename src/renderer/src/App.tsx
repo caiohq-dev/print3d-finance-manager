@@ -1,8 +1,10 @@
 import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router'
+import ErrorBoundary from './componentes/ErrorBoundary'
 import Categorias from './paginas/Categorias'
 import CategoriaForm from './paginas/CategoriaForm'
 import Despesas from './paginas/Despesas'
 import DespesaForm from './paginas/DespesaForm'
+import NaoEncontrada from './paginas/NaoEncontrada'
 import Resumo from './paginas/Resumo'
 import Vendas from './paginas/Vendas'
 import VendaForm from './paginas/VendaForm'
@@ -40,6 +42,7 @@ function Layout(): React.JSX.Element {
           <Route path="/categorias" element={<Categorias />} />
           <Route path="/categorias/nova" element={<CategoriaForm key="nova" />} />
           <Route path="/categorias/:id/editar" element={<CategoriaForm key="editar" />} />
+          <Route path="*" element={<NaoEncontrada />} />
         </Routes>
       </main>
     </div>
@@ -49,7 +52,9 @@ function Layout(): React.JSX.Element {
 export default function App(): React.JSX.Element {
   return (
     <HashRouter>
-      <Layout />
+      <ErrorBoundary>
+        <Layout />
+      </ErrorBoundary>
     </HashRouter>
   )
 }

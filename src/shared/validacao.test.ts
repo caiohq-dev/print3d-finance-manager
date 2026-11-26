@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { data, errosPorCampo, monetario, obrigatorio, taxasOpcionais } from './validacao'
+import {
+  data,
+  errosPorCampo,
+  monetario,
+  obrigatorio,
+  taxasOpcionais,
+  valorPositivo
+} from './validacao'
 
 describe('obrigatorio', () => {
   it('exige texto depois de aparar', () => {
@@ -62,6 +69,16 @@ describe('taxasOpcionais', () => {
     const aviso = taxasOpcionais('100,00', '-1')
     expect(aviso.ok).toBe(false)
     if (!aviso.ok) expect(aviso.erro).toBe('Informe um valor positivo.')
+  })
+})
+
+describe('entradas com tipos errados', () => {
+  it('não lançam exceção e devolvem erro amigável', () => {
+    expect(obrigatorio(null as unknown as string, 'o nome').ok).toBe(false)
+    expect(data(123 as unknown as string).ok).toBe(false)
+    expect(monetario({} as unknown as string).ok).toBe(false)
+    expect(valorPositivo(undefined as unknown as string).ok).toBe(false)
+    expect(taxasOpcionais('100', null as unknown as string).ok).toBe(false)
   })
 })
 

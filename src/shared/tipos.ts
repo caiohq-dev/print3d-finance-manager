@@ -46,8 +46,17 @@ export type Despesa = {
   atualizadoEm: string
 }
 
-/** Despesas de um mês com os totais mostrados no rodapé da lista. */
+/** Filtros da lista de despesas. `mes: 'todos'` busca no histórico inteiro. */
+export type FiltroDespesas = {
+  mes: string
+  /** Busca em descrição e fornecedor, sem diferenciar maiúsculas/minúsculas. */
+  q?: string
+  categoriaId?: number | null
+}
+
+/** Despesas de um mês (ou de todos os meses) com os totais do que foi filtrado. */
 export type ListaDespesas = {
+  /** Mês consultado ou `'todos'`. */
   mes: string
   despesas: Despesa[]
   totalCentavos: number
@@ -81,8 +90,17 @@ export type Venda = {
   atualizadoEm: string
 }
 
-/** Vendas de um mês com os totais mostrados no rodapé da lista. */
+/** Filtros da lista de vendas. `mes: 'todos'` busca no histórico inteiro. */
+export type FiltroVendas = {
+  mes: string
+  /** Busca em cliente e descrição, sem diferenciar maiúsculas/minúsculas. */
+  q?: string
+  canal?: string
+}
+
+/** Vendas de um mês (ou de todos os meses) com os totais do que foi filtrado. */
 export type ListaVendas = {
+  /** Mês consultado ou `'todos'`. */
   mes: string
   vendas: Venda[]
   /** Faturamento bruto: soma de `valorCentavos`. */
@@ -168,14 +186,14 @@ export type Api = {
     excluir: (id: number) => Promise<Resultado<null>>
   }
   despesas: {
-    listar: (mes: string) => Promise<Resultado<ListaDespesas>>
+    listar: (filtro: FiltroDespesas) => Promise<Resultado<ListaDespesas>>
     obter: (id: number) => Promise<Resultado<Despesa>>
     criar: (entrada: EntradaDespesa) => Promise<Resultado<Despesa>>
     atualizar: (entrada: EntradaDespesa & { id: number }) => Promise<Resultado<Despesa>>
     excluir: (id: number) => Promise<Resultado<null>>
   }
   vendas: {
-    listar: (mes: string) => Promise<Resultado<ListaVendas>>
+    listar: (filtro: FiltroVendas) => Promise<Resultado<ListaVendas>>
     obter: (id: number) => Promise<Resultado<Venda>>
     criar: (entrada: EntradaVenda) => Promise<Resultado<Venda>>
     atualizar: (entrada: EntradaVenda & { id: number }) => Promise<Resultado<Venda>>
