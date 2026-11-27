@@ -31,6 +31,17 @@ const api: Api = {
   },
   resumo: {
     obter: (mes: string) => ipcRenderer.invoke('resumo:obter', mes)
+  },
+  dados: {
+    listarBackups: () => ipcRenderer.invoke('dados:listarBackups'),
+    fazerBackup: () => ipcRenderer.invoke('dados:fazerBackup'),
+    abrirPastaBackups: () => ipcRenderer.invoke('dados:abrirPastaBackups'),
+    exportar: (entrada) => ipcRenderer.invoke('dados:exportar', entrada),
+    baixarModelo: (tipo) => ipcRenderer.invoke('dados:baixarModelo', tipo),
+    escolherImportacao: (entrada) => ipcRenderer.invoke('dados:escolherImportacao', entrada),
+    previsualizarImportacao: (entrada) =>
+      ipcRenderer.invoke('dados:previsualizarImportacao', entrada),
+    confirmarImportacao: (entrada) => ipcRenderer.invoke('dados:confirmarImportacao', entrada)
   }
 }
 

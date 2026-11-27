@@ -1,12 +1,16 @@
 import { BrowserWindow, Menu, app, session } from 'electron'
 import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { abrirConexao, fecharConexao } from './db/conexao'
 import { migrar } from './db/migrar'
 import { registrarIpcApp } from './ipc/app'
 import { registrarIpcCategorias } from './ipc/categorias'
+import { registrarIpcDados } from './ipc/dados'
 import { registrarIpcDespesas } from './ipc/despesas'
+import { registrarErro } from './ipc/registrar'
 import { registrarIpcResumo } from './ipc/resumo'
 import { registrarIpcVendas } from './ipc/vendas'
+import { backupAutomatico } from './servicos/dados'
 import {
   TAMANHO_MINIMO_JANELA,
   TAMANHO_PADRAO_JANELA,
@@ -34,7 +38,7 @@ if (!podeRodar) {
     janela.focus()
   })
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     app.setAppUserModelId('com.impressao3d.financeiro')
 
     // Menu padrão do Electron só em desenvolvimento (devtools e recarregar).
@@ -50,11 +54,16 @@ if (!podeRodar) {
     // Banco: conexão + migrations antes de abrir a janela.
     const banco = abrirConexao()
     migrar(banco)
+
+    // Backup automático do dia (falha só vai para o log; não impede abrir).
+    await fazerBackupDoDia(banco)
+
     registrarIpcApp()
     registrarIpcCategorias(banco)
     registrarIpcDespesas(banco)
     registrarIpcVendas(banco)
     registrarIpcResumo(banco)
+    registrarIpcDados(banco)
 
     criarJanela()
 
@@ -66,6 +75,16 @@ if (!podeRodar) {
   app.on('will-quit', () => {
     fecharConexao()
   })
+}
+
+/** Um backup por dia em `<userData>/backups`; falha é só registrada no log. */
+async function fazerBackupDoDia(banco: DatabaseSync): Promise<void> {
+  try {
+    const resultado = await backupAutomatico(banco, join(app.getPath('userData'), 'backups'))
+    if (!resultado.ok) registrarErro('dados:backup-automatico', resultado.erro)
+  } catch (erro) {
+    registrarErro('dados:backup-automatico', erro)
+  }
 }
 
 function criarJanela(): BrowserWindow {

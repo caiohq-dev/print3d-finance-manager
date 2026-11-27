@@ -2,7 +2,7 @@
 
 Este arquivo é a **memória entre sessões**. O agente lê no início e atualiza no fim de cada etapa.
 
-Última atualização: 26/11/2026 — etapa 06 concluída.
+Última atualização: 27/11/2026 — etapa 07 concluída.
 
 ## Etapas
 
@@ -12,7 +12,7 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - [x] 04 — Vendas
 - [x] 05 — Resumo mensal
 - [x] 06 — Conforto e qualidade
-- [ ] 07 — Backup, exportar e importar
+- [x] 07 — Backup, exportar e importar
 - [ ] 08 — Empacotamento (instalador)
 - [ ] 09 — (opcional) Insumos e calculadora de custo
 
@@ -75,6 +75,20 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - **Segurança do Electron:** guards de payload em `src/shared/payload.ts` usados por todos os handlers (campo faltando, tipo errado, array/`null`, id inválido); `window.api` continua expondo só os métodos do contrato, sem `ipcRenderer`; `webviewTag: false`, `allowRunningInsecureContent: false`, permissões de sessão negadas, `will-attach-webview` bloqueado e CSP com `object-src`, `base-uri` e `form-action` restritos.
 - **Acabamento visual:** valores à direita com números tabulares, cabeçalho destacado, zebra leve, botões primário/perigo consistentes, lucro negativo em vermelho com `−` e positivo em verde discreto, `overflow-wrap` nas tabelas e layout responsivo para janela pequena. A janela lembra tamanho, posição e maximização em `<userData>/janela.json` (com verificação de monitor visível e tamanho mínimo).
 - **Testes novos:** `payload.test.ts` (guards dos handlers), `registrar.test.ts` (erro central + log), busca/filtros/totais/`mes: 'todos'`, `%`/`_` literais, HTML literal, valor grande, exclusão dupla, payload com tipos errados e categoria inativa em `vendas.test.ts`/`despesas.test.ts`, além de entradas não-string em `validacao.test.ts`/`dinheiro.test.ts`. Total: **142 testes passando**.
+
+### Etapa 07 — o que foi feito
+
+- **Página `/dados`** no menu (depois de Categorias), com três seções: **Backup**, **Exportar para o Excel** e **Importar da planilha**. Serviço `src/main/servicos/dados.ts`, handlers em `src/main/ipc/dados.ts` (canais `dados:listarBackups|fazerBackup|abrirPastaBackups|exportar|baixarModelo|escolherImportacao|previsualizarImportacao|confirmarImportacao`), `window.api.dados` no preload e tipos novos em `shared/tipos.ts`. Todos os diálogos (`showSaveDialog`/`showOpenDialog`) abrem no main; o renderer nunca manda caminho de arquivo.
+- **Backup:** `fazerBackup` usa a função `backup` do `node:sqlite` (cópia consistente com o app aberto) e grava `<userData>/backups/financeiro-AAAAMMDD-HHMMSS.db`. O backup automático roda depois das migrations e **antes de abrir a janela**, uma vez por dia; falha vai para `<userData>/logs/erro.log` e não impede o app de abrir. Todo backup (manual, automático ou antes de importar) roda a rotação e mantém os **30 mais recentes**. A tela lista nome, data/hora e tamanho, e "Abrir pasta de backups" usa `shell.openPath` numa pasta fixa. Sem restauração pela interface; o passo a passo manual ficou no `README.md`.
+- **Exportação CSV:** botões para vendas e despesas, com período opcional `de`/`até` (inclusivo). O arquivo é gravado no main com **UTF-8 + BOM**, separador `;`, datas `dd/mm/aaaa` e valores `1234,56` (sem `R$` e sem ponto de milhar). Campos com `;`, aspas ou quebra de linha vão entre aspas, com aspas duplicadas. Colunas de vendas: `data;cliente;descricao;canal;valor;taxas;observacao`; de despesas: `data;categoria;descricao;fornecedor;valor;observacao`. Ordem cronológica crescente.
+- **Importação CSV em duas etapas:** (1) escolha do tipo/arquivo e **pré-visualização** com nome do arquivo, total de linhas, total de valor, primeiras 5 linhas, aviso de possíveis duplicatas e erros no formato `linha N: motivo`; (2) **confirmação**, que **relê o mesmo arquivo** e refaz toda a validação (o main guarda só o caminho escolhido, nunca as linhas). Qualquer erro impede a gravação; sem erro, tudo entra em **uma única transação**. Um backup automático é feito imediatamente antes de confirmar — se ele falhar, a importação não acontece.
+- **Leitura tolerante da planilha:** separador `;` ou `,` detectado pela primeira linha (fora das aspas), UTF-8 estrito com fallback para `windows-1252`, BOM aceito, nomes de coluna sem diferenciar maiúsculas/minúsculas, acentos nem espaços nas pontas. Datas aceitas `dd/mm/aaaa` (também `d/m/aaaa`) e `AAAA-MM-DD`; valores pelas mesmas regras de `paraCentavos` (inclusive `1.234,56`); textos vazios viram `NULL`. Categoria de despesa inexistente é erro de linha, a menos que "Criar categorias que não existem (contam no lucro)" esteja marcada; nesse caso a categoria é criada com `conta_no_lucro = 1`. Categoria existente é comparada sem maiúsculas/minúsculas e sem espaços nas pontas (inclusive inativa, para trazer histórico).
+- **Aviso de duplicata:** conta as linhas com mesma data, descrição (sem diferenciar maiúsculas/minúsculas) e valor já presentes no banco. Só avisa; não bloqueia.
+- **Modelos CSV:** botão "Salvar modelo CSV" grava um arquivo com o cabeçalho e uma linha de exemplo, para o usuário preencher a planilha.
+- **Utilitários puros em `src/shared/csv.ts`:** escape de campo, junção de linha, detecção de separador, leitura de CSV com aspas/quebras de linha e normalização de cabeçalho. Sem dependência nova.
+- **`registrarHandler`** passou a aceitar handlers assíncronos (o `backup` do `node:sqlite` é uma Promise) e captura rejeições no mesmo erro central; os handlers síncronos e os testes antigos continuam iguais. `registrarErro` foi exportado para o log do backup automático no `index.ts`.
+- **Testes novos:** `src/shared/csv.test.ts` (14 testes) e `src/main/servicos/dados.test.ts` (18 testes) cobrindo backup abrível, rotação em 30, backup automático uma vez por dia, formato da exportação (BOM, `;`, vírgula decimal, datas, escape), filtro por período, modelos, importação válida, linha ruim sem gravar nada, separador `,`, `windows-1252`, categoria inexistente com e sem a opção de criar, aviso de duplicata, releitura do arquivo na confirmação, arquivo vazio/sem colunas e ida e volta (exportar → importar em banco vazio). Total: **174 testes passando**.
+- `README.md` ganhou as seções de backup/restauração manual e do formato CSV.
 
 ## Versões usadas
 
@@ -160,10 +174,37 @@ npm run dist       # instalador (etapa 08)
 - 26/11/2026 — **Filtro de categoria inclui inativas:** a lista de despesas carrega todas as categorias para o filtro (com a marca "(inativa)"), porque o histórico pode ter despesas em categorias desativadas. O formulário de nova despesa continua mostrando só as ativas (e a categoria atual na edição/duplicação).
 - 26/11/2026 — **CSP e superfície do Electron:** a CSP ganhou `object-src 'none'`, `base-uri 'none'` e `form-action 'none'`; a sessão nega qualquer permissão de navegador, `webviewTag` está desligado, `will-attach-webview` é cancelado e o preload continua expondo apenas `window.api`, sem `ipcRenderer`.
 - 26/11/2026 — Nenhuma dependência nova na etapa 06.
+- 27/11/2026 — **Sem `papaparse`:** a etapa permitia a dependência, mas o CSV do projeto é simples e o leitor próprio em `shared/csv.ts` ficou pequeno, tipado e coberto por testes (aspas, aspas duplicadas, quebra de linha dentro de campo, CRLF, `;`/`,`). Menos uma dependência de runtime; a decisão fica registrada aqui.
+- 27/11/2026 — **Backup pela função `backup` do `node:sqlite`**, como o prompt pede, e não copiando o arquivo. Ela é assíncrona; por isso `registrarHandler` passou a aceitar `Promise<Resultado<T>>` e a capturar rejeição. O caminho da pasta é sempre `<userData>/backups` (montado no main); `FINANCEIRO_DB` continua mudando só o banco, não a pasta de backups.
+- 27/11/2026 — **Rotação dentro de `fazerBackup`:** manual, automático e o backup anterior à importação passam pelo mesmo caminho e todos mantêm 30. Assim não existe um caminho novo que esqueça de limpar os antigos.
+- 27/11/2026 — **Backup antes da importação é bloqueante:** se o backup falhar (disco cheio, por exemplo), nada é importado. O backup automático do início do dia, ao contrário, só registra no log e deixa o app abrir — como o prompt pede.
+- 27/11/2026 — **Caminho da importação fica no main:** o diálogo guarda `{ caminho, tipo }` numa variável do módulo IPC; o renderer recebe só a pré-visualização. A confirmação relê o arquivo do disco e valida de novo, sem guardar linhas entre as etapas.
+- 27/11/2026 — **Importação só acrescenta:** não atualiza nem apaga registros existentes. Duplicata é só aviso (mesma data, descrição sem diferenciar maiúsculas/minúsculas e valor), para o usuário decidir.
+- 27/11/2026 — **Transação única na importação:** os erros de validação são todos levantados antes do `BEGIN`; se a gravação falhar no meio (inclusive ao criar categoria), o `ROLLBACK` desfaz tudo e o usuário vê "Nada foi importado".
+- 27/11/2026 — **Categoria inexistente:** com a opção marcada, é criada com `conta_no_lucro = 1` (o padrão do app). Categoria existente é reaproveitada mesmo inativa, porque o histórico pode ser de uma categoria que foi desativada depois.
+- 27/11/2026 — **Codificação:** `TextDecoder('utf-8', { fatal: true })`; se o arquivo não for UTF-8 válido, cai para `windows-1252` (Excel antigo). O BOM é removido antes de ler o cabeçalho.
+- 27/11/2026 — **Separador:** conta `;` e `,` fora das aspas na primeira linha; empate ou nenhum dos dois usa `;`, o padrão do Excel em português.
+- 27/11/2026 — **Datas na importação:** `dd/mm/aaaa`, `d/m/aaaa` (o Excel às vezes exporta sem zero) e `AAAA-MM-DD`; a validação real é a mesma `dataValida` do app (recusa `30/02`).
+- 27/11/2026 — **Erros `linha N` usam a linha física** em que o registro começa, o que continua correto quando um campo tem quebra de linha entre aspas.
+- 27/11/2026 — **Exportação:** `\r\n`, BOM, `;`, `centavosParaCampo` (sem milhar) e `dataBR`; ordem `data ASC, id ASC` para a planilha ficar cronológica. O período é inclusivo nas duas pontas e usa comparação de texto `AAAA-MM-DD` (funciona com o índice de data).
+- 27/11/2026 — **Diálogos sempre no main:** o renderer chama `window.api.dados.*`; o main abre o diálogo, grava/lê o arquivo e devolve `Resultado<T>`. Cancelar o diálogo devolve `dados: null` (não é erro).
+- 27/11/2026 — Nenhuma dependência nova na etapa 07.
 
 ## Pendências / dúvidas
 
-- Nenhuma impeditiva. Observações da etapa 06:
+- Nenhuma impeditiva. Observações da etapa 07:
+  - `npm run typecheck`, `npm test` (**174 testes**), `npm run build` e `npx eslint` nos arquivos novos/alterados passam (0 problemas). O `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 07.
+  - O `npm run dev` subiu sem erro de inicialização e o **backup automático do dia foi criado antes da janela** em `%APPDATA%\impressao3d-financeiro-dev\backups\financeiro-20261127-113734.db` (45 KB). A interação com a janela não é automatizada aqui; conferir manualmente:
+    1. Dados → **Fazer backup agora**: a lista deve ganhar uma linha com nome, data/hora e tamanho; **Abrir pasta de backups** deve abrir o explorador na pasta certa.
+    2. Exportar vendas e despesas **sem período** e **com um período** (inclusive as duas pontas): abrir no Excel e conferir acentos, `;`, datas `dd/mm/aaaa`, valores `1234,56` e campos com `;`/aspas.
+    3. **Salvar modelo CSV** de vendas e de despesas; preencher algumas linhas e importar. Conferir a pré-visualização (total de linhas, total de valor, primeiras linhas) e depois as telas de Vendas/Despesas/Resumo.
+    4. Importar despesas com uma categoria nova sem marcar a opção: deve aparecer `linha N: ... não existe` e o botão de confirmar deve ficar desabilitado. Marcar **Criar categorias que não existem (contam no lucro)**: a prévia deve atualizar sem erro e, ao confirmar, a categoria deve aparecer em Categorias contando no lucro.
+    5. Importar um CSV com uma data `31/02/2026` ou um valor `abc`: nada pode ser gravado e a mensagem deve apontar a linha.
+    6. Importar um arquivo com uma linha parecida com outra já existente: deve aparecer o aviso de possível duplicata, sem bloquear.
+    7. Antes de confirmar uma importação, conferir em Backup que um backup novo foi criado. Se o backup falhar (por exemplo, pasta sem permissão), a importação deve ser recusada.
+    8. Exportar de um banco, importar num banco vazio e comparar as listas (o teste automatizado já faz isso, mas vale ver no app).
+  - Limitações conhecidas: restauração é **manual** (de propósito, documentada no `README.md`); importação **só acrescenta** registros; `.xlsx` não é lido diretamente (exportar para CSV antes); em CSV separado por vírgula, valores com vírgula decimal precisam estar entre aspas (padrão do CSV).
+- Observações da etapa 06 (continuam valendo):
   - `npm run typecheck`, `npm test` (**142 testes**), `npm run build` e `npm run lint` passam (0 erros). O `npx eslint` nos arquivos novos/alterados da etapa 06 não acusa nada; o `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 06.
   - O `npm run dev` subiu sem erro de inicialização (main, preload e renderer compilando e o Electron abrindo); o processo foi encerrado em seguida. A interação com a janela não é automatizada aqui; conferir manualmente:
     1. Vendas → digitar parte de um cliente/descrição, escolher um canal e trocar o mês; a URL deve mostrar `?q=`, `?canal=` e `?mes=`, os totais do rodapé devem refletir só o que sobrou e "Limpar filtros" deve voltar à lista completa. Repetir em Despesas com busca e categoria (inclusive uma categoria inativa).
@@ -235,3 +276,4 @@ npm run dist       # instalador (etapa 08)
 - 07/11/2026 — etapa 04 — concluída: CRUD de vendas ponta a ponta (serviço, IPC, preload e contrato), lista por mês com faturamento bruto, taxas e receita líquida, formulário com sugestões de canal (`datalist`) e validação de taxas no main e na tela; 99 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 07/11/2026 — etapa 05 — concluída: tela inicial `/resumo?mes=AAAA-MM` com cartões de faturamento, taxas, receita líquida, despesas do lucro, lucro (negativo em vermelho com `−`) e margem, investimentos à parte, blocos de despesas por categoria, vendas por canal e últimos 12 meses (uma consulta por bloco, meses vazios zerados e linha de total); serviço `resumo.ts`, IPC `resumo:obter` e `window.api.resumo`; 108 testes passando (cenário do prompt incluso), `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 26/11/2026 — etapa 06 — concluída: busca/filtros na URL (incluindo `?mes=todos` e totais filtrados), "Salvar e adicionar outro", "Duplicar", foco/Enter/Esc/`Ctrl+N`, erro IPC central com log em `<userData>/logs/erro.log`, `ErrorBoundary` e rota desconhecida, guards de payload em `shared/payload.ts`, revisão de segurança do Electron (CSP, permissões, webview) e acabamento visual (valores à direita, zebra, cores do lucro, janela pequena e estado da janela); 142 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
+- 27/11/2026 — etapa 07 — concluída: página Dados com backup manual e automático diário (função `backup` do `node:sqlite`, rotação em 30, lista e abertura da pasta), exportação CSV de vendas/despesas com período e formato do Excel (BOM, `;`, `dd/mm/aaaa`, `1234,56`), importação em duas etapas (pré-visualização com erros `linha N`, releitura do arquivo, transação única, criação opcional de categorias e aviso de duplicata), backup automático antes de importar e modelos CSV; 174 testes passando, `typecheck`, `build` e `eslint` (0 problemas) ok e `npm run dev` abriu sem erro de inicialização (backup do dia criado).

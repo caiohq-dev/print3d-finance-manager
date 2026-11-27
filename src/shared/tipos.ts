@@ -172,6 +172,61 @@ export type ResumoMensal = {
   ultimosMeses: MesResumo[]
 }
 
+/** Tipo de dados que pode ser exportado ou importado em CSV. */
+export type TipoDados = 'vendas' | 'despesas'
+
+/** Backup existente na pasta de backups. */
+export type BackupInfo = {
+  nome: string
+  /** Data e hora tiradas do nome do arquivo, `AAAA-MM-DD HH:MM:SS` (local). */
+  criadoEm: string
+  tamanhoBytes: number
+}
+
+/** Período opcional da exportação (datas `AAAA-MM-DD`, inclusivas). */
+export type PeriodoExportacao = {
+  de?: string
+  ate?: string
+}
+
+/** Linha da pré-visualização da importação, já pronta para a tela. */
+export type LinhaPreviaImportacao = {
+  /** Linha física no arquivo (1 = cabeçalho). */
+  linha: number
+  data: string
+  descricao: string
+  /** Cliente/canal (vendas) ou categoria/fornecedor (despesas). */
+  detalhe: string
+  valorCentavos: number
+}
+
+/** Análise do CSV antes de importar. `erros` vazio = pode confirmar. */
+export type PreviaImportacao = {
+  tipo: TipoDados
+  nomeArquivo: string
+  /** Linhas de dados (sem o cabeçalho), inclusive as que têm erro. */
+  totalLinhas: number
+  totalValorCentavos: number
+  /** Primeiras linhas válidas, para conferência. */
+  previa: LinhaPreviaImportacao[]
+  /** Mensagens no formato "linha N: motivo". */
+  erros: string[]
+  /** Linhas que parecem já existir (mesma data, descrição e valor). */
+  duplicatas: number
+}
+
+/** Resultado da importação confirmada. */
+export type ResultadoImportacao = {
+  gravadas: number
+  categoriasCriadas: number
+}
+
+/** Arquivo gerado por exportação ou modelo. `null` no retorno = diálogo cancelado. */
+export type ArquivoGerado = {
+  caminho: string
+  linhas: number
+}
+
 /** Forma de `window.api`, derivada dos tipos acima. */
 export type Api = {
   app: {
@@ -204,5 +259,32 @@ export type Api = {
   resumo: {
     /** Indicadores e blocos de um mês (`AAAA-MM`) em uma chamada só. */
     obter: (mes: string) => Promise<Resultado<ResumoMensal>>
+  }
+  dados: {
+    /** Backups existentes em `<userData>/backups`, do mais novo para o mais antigo. */
+    listarBackups: () => Promise<Resultado<BackupInfo[]>>
+    /** Cria um backup agora e mantém só os 30 mais recentes. */
+    fazerBackup: () => Promise<Resultado<BackupInfo>>
+    /** Abre a pasta de backups no explorador de arquivos. */
+    abrirPastaBackups: () => Promise<Resultado<null>>
+    /** Exporta em CSV; `null` quando o usuário cancela o diálogo. */
+    exportar: (
+      entrada: { tipo: TipoDados } & PeriodoExportacao
+    ) => Promise<Resultado<ArquivoGerado | null>>
+    /** Salva o modelo CSV do tipo escolhido; `null` quando o diálogo é cancelado. */
+    baixarModelo: (tipo: TipoDados) => Promise<Resultado<ArquivoGerado | null>>
+    /** Abre o diálogo, guarda o caminho no main e devolve a pré-visualização. */
+    escolherImportacao: (entrada: {
+      tipo: TipoDados
+      criarCategorias: boolean
+    }) => Promise<Resultado<PreviaImportacao | null>>
+    /** Relê o mesmo arquivo e refaz a validação (ex.: ao marcar "criar categorias"). */
+    previsualizarImportacao: (entrada: {
+      criarCategorias: boolean
+    }) => Promise<Resultado<PreviaImportacao>>
+    /** Relê o arquivo, faz backup e grava tudo em uma transação. */
+    confirmarImportacao: (entrada: {
+      criarCategorias: boolean
+    }) => Promise<Resultado<ResultadoImportacao>>
   }
 }

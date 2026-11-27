@@ -6,7 +6,9 @@ import type {
   EntradaDespesa,
   EntradaVenda,
   FiltroDespesas,
-  FiltroVendas
+  FiltroVendas,
+  PeriodoExportacao,
+  TipoDados
 } from './tipos'
 
 /** Id positivo e inteiro (o que o banco aceita como chave). */
@@ -89,4 +91,34 @@ export function ehFiltroDespesas(valor: unknown): valor is FiltroDespesas {
     (valor.q === undefined || ehTexto(valor.q)) &&
     (valor.categoriaId === undefined || valor.categoriaId === null || ehId(valor.categoriaId))
   )
+}
+
+export function ehTipoDados(valor: unknown): valor is TipoDados {
+  return valor === 'vendas' || valor === 'despesas'
+}
+
+export function ehPeriodoExportacao(valor: unknown): valor is PeriodoExportacao {
+  if (!ehObjeto(valor)) return false
+  return (
+    (valor.de === undefined || ehTexto(valor.de)) && (valor.ate === undefined || ehTexto(valor.ate))
+  )
+}
+
+/** Entrada de `dados:exportar`: tipo obrigatório e período opcional. */
+export function ehEntradaExportacao(
+  valor: unknown
+): valor is { tipo: TipoDados } & PeriodoExportacao {
+  return ehObjeto(valor) && ehTipoDados(valor.tipo) && ehPeriodoExportacao(valor)
+}
+
+/** Entrada de `dados:escolherImportacao`: tipo + opção de criar categorias. */
+export function ehEntradaImportacao(
+  valor: unknown
+): valor is { tipo: TipoDados; criarCategorias: boolean } {
+  return ehObjeto(valor) && ehTipoDados(valor.tipo) && typeof valor.criarCategorias === 'boolean'
+}
+
+/** Opções da pré-visualização/confirmação da importação. */
+export function ehOpcoesImportacao(valor: unknown): valor is { criarCategorias: boolean } {
+  return ehObjeto(valor) && typeof valor.criarCategorias === 'boolean'
 }

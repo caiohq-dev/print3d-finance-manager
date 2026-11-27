@@ -9,14 +9,25 @@ import type { Resultado } from '../../shared/tipos'
 export const ERRO_DADOS = 'Não foi possível entender os dados enviados. Tente de novo.'
 export const ERRO_INESPERADO = 'Algo deu errado. Tente de novo.'
 
-/** Registra um canal `area:acao` com tratamento de erro central. */
+/**
+ * Registra um canal `area:acao` com tratamento de erro central. A maioria dos
+ * serviços é síncrona; os poucos handlers assíncronos (backup, diálogos) também
+ * têm a rejeição capturada e viram a mesma mensagem amigável.
+ */
 export function registrarHandler<T>(
   canal: string,
-  tratar: (...argumentos: unknown[]) => Resultado<T>
+  tratar: (...argumentos: unknown[]) => Resultado<T> | Promise<Resultado<T>>
 ): void {
   ipcMain.handle(canal, (_evento, ...argumentos: unknown[]) => {
     try {
-      return tratar(...argumentos)
+      const resultado = tratar(...argumentos)
+      if (ehPromessa(resultado)) {
+        return resultado.catch((erro: unknown) => {
+          registrarErro(canal, erro)
+          return { ok: false, erro: ERRO_INESPERADO }
+        })
+      }
+      return resultado
     } catch (erro) {
       registrarErro(canal, erro)
       return { ok: false, erro: ERRO_INESPERADO }
@@ -24,8 +35,14 @@ export function registrarHandler<T>(
   })
 }
 
+function ehPromessa<T>(
+  valor: Resultado<T> | Promise<Resultado<T>>
+): valor is Promise<Resultado<T>> {
+  return typeof (valor as Promise<Resultado<T>>).then === 'function'
+}
+
 /** Acrescenta uma linha com data e hora locais ao log de erros. */
-function registrarErro(canal: string, erro: unknown): void {
+export function registrarErro(canal: string, erro: unknown): void {
   try {
     const pasta = join(app.getPath('userData'), 'logs')
     mkdirSync(pasta, { recursive: true })
