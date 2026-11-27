@@ -20,6 +20,9 @@ import {
 
 const emDesenvolvimento = !app.isPackaged
 
+// Nome exibido na janela e no instalador. A versão vem do package.json.
+const NOME_APP = 'Financeiro 3D'
+
 // Em desenvolvimento os dados ficam numa pasta separada (`-dev`) para nunca
 // encostar nos dados reais. Precisa acontecer antes de qualquer uso do caminho.
 if (emDesenvolvimento) {
@@ -90,6 +93,7 @@ async function fazerBackupDoDia(banco: DatabaseSync): Promise<void> {
 function criarJanela(): BrowserWindow {
   const estado = carregarEstadoJanela()
   const janela = new BrowserWindow({
+    title: `${NOME_APP} ${app.getVersion()}`,
     ...TAMANHO_PADRAO_JANELA,
     ...(estado.width !== undefined && estado.height !== undefined
       ? { width: estado.width, height: estado.height }
@@ -108,6 +112,9 @@ function criarJanela(): BrowserWindow {
       allowRunningInsecureContent: false
     }
   })
+
+  // Mantém o título com nome e versão, mesmo com o <title> da página.
+  janela.on('page-title-updated', (evento) => evento.preventDefault())
 
   if (estado.maximizado) janela.maximize()
   janela.on('ready-to-show', () => janela.show())

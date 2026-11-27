@@ -2,7 +2,7 @@
 
 Este arquivo é a **memória entre sessões**. O agente lê no início e atualiza no fim de cada etapa.
 
-Última atualização: 27/11/2026 — etapa 07 concluída.
+Última atualização: 27/11/2026 — etapa 08 concluída.
 
 ## Etapas
 
@@ -13,7 +13,7 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - [x] 05 — Resumo mensal
 - [x] 06 — Conforto e qualidade
 - [x] 07 — Backup, exportar e importar
-- [ ] 08 — Empacotamento (instalador)
+- [x] 08 — Empacotamento (instalador)
 - [ ] 09 — (opcional) Insumos e calculadora de custo
 
 ### Etapa 01 — o que foi feito
@@ -90,22 +90,32 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - **Testes novos:** `src/shared/csv.test.ts` (14 testes) e `src/main/servicos/dados.test.ts` (18 testes) cobrindo backup abrível, rotação em 30, backup automático uma vez por dia, formato da exportação (BOM, `;`, vírgula decimal, datas, escape), filtro por período, modelos, importação válida, linha ruim sem gravar nada, separador `,`, `windows-1252`, categoria inexistente com e sem a opção de criar, aviso de duplicata, releitura do arquivo na confirmação, arquivo vazio/sem colunas e ida e volta (exportar → importar em banco vazio). Total: **174 testes passando**.
 - `README.md` ganhou as seções de backup/restauração manual e do formato CSV.
 
+### Etapa 08 — o que foi feito
+
+- **Pacote Windows (NSIS), escolhido pelo dono** na pergunta única do início da etapa. O `electron-builder.yml` passou a usar `productName: Financeiro 3D`, saída em `release/`, ícone `build/icon.ico` (o padrão do Electron, porque ainda não há ícone próprio) e instalador **NSIS por usuário** (`oneClick: false`, `perMachine: false`, `allowToChangeInstallationDirectory: true`), com atalho no menu Iniciar e na Área de Trabalho. `deleteAppDataOnUninstall: false`: desinstalar ou reinstalar **não apaga** banco, backups nem logs.
+- **Título da janela** com nome e versão (`Financeiro 3D 0.1.0`, versão de `app.getVersion()`, que vem do `package.json`); o `<title>` da página não sobrescreve mais. Em produção continuam sem menu de desenvolvimento e com DevTools bloqueado (F12/Ctrl+R/Ctrl+Shift+I).
+- **Dados de produção:** o app empacotado (`app.isPackaged`) usa `<userData>` sem o sufixo `-dev`; banco em `dados\financeiro.db`, backups em `backups\` e logs em `logs\`. `FINANCEIRO_DB` continua sobrescrevendo só o arquivo do banco.
+- **`npm run dist`** compila e gera `release\impressao3d-financeiro-0.1.0-setup.exe` (≈ 233 MB) e `release\win-unpacked\`; `release/` já está no `.gitignore`.
+- **Verificação automatizada do pacote** (com `--user-data-dir` temporário para não encostar em dados reais): **12/12** verificações passaram — janela abriu com o título certo; `app.info` respondeu; 11 categorias do seed; criar categoria, despesa (`12,34` → 1234) e venda (`100,00` com `10,00` de taxas → líquido 9000); resumo com faturamento 10000, despesas do lucro 1234, lucro 7766 e margem 77,7%; backup automático criado; segunda instância saiu com código 0 e a primeira continuou viva; banco com a migration aplicada; dados continuaram após fechar/reabrir.
+- **Instalação verificada:** o instalador foi executado em silêncio (`/S`), instalou em `%LOCALAPPDATA%\Programs\financeiro-impressao-3d`, criou os atalhos "Financeiro 3D" no menu Iniciar e na Área de Trabalho e o app instalado passou nas mesmas 12 verificações. Depois de reinstalar por cima, os dados continuaram lá.
+- **`README.md`** ganhou a seção **Instalador (Windows)** com `npm run dist`, caminho do instalador, instalação por usuário, aviso do SmartScreen, atualização/reinstalação sem perder dados, desinstalação, como levar o banco para outro computador e restauração manual.
+
 ## Versões usadas
 
-| Ferramenta | Versão |
-|---|---|
-| Node.js | 24.21.0 (mínimo exigido: 22.16) |
-| npm | 11.19.0 |
-| Electron | 45.2.3 (estável mais recente na etapa 01) |
-| electron-vite | 6.0.0 |
-| Vite | 8.3.6 |
-| React / ReactDOM | 19.3.1 |
-| react-router | 7.18.5 |
-| TypeScript | 5.9.3 |
-| @types/node | 24.19.2 |
-| Vitest | 5.1.0 |
-| electron-builder | 26.18.0 |
-| ESLint | 9.39.5 |
+| Ferramenta       | Versão                                    |
+| ---------------- | ----------------------------------------- |
+| Node.js          | 24.21.0 (mínimo exigido: 22.16)           |
+| npm              | 11.19.0                                   |
+| Electron         | 45.2.3 (estável mais recente na etapa 01) |
+| electron-vite    | 6.0.0                                     |
+| Vite             | 8.3.6                                     |
+| React / ReactDOM | 19.3.1                                    |
+| react-router     | 7.18.5                                    |
+| TypeScript       | 5.9.3                                     |
+| @types/node      | 24.19.2                                   |
+| Vitest           | 5.1.0                                     |
+| electron-builder | 26.18.0                                   |
+| ESLint           | 9.39.5                                    |
 
 ## Como rodar
 
@@ -116,7 +126,7 @@ npm run typecheck  # tsc --noEmit nos projetos main/preload e renderer
 npm test           # Vitest uma vez (Node puro, TZ=America/Sao_Paulo)
 npm run build      # compila para out/ sem empacotar
 npm run pack       # empacota sem instalador (electron-builder --dir) → dist/win-unpacked
-npm run dist       # instalador (etapa 08)
+npm run dist       # gera o instalador em release/ (Windows)
 ```
 
 - **Desenvolvimento:** `%APPDATA%\impressao3d-financeiro-dev\dados\financeiro.db`
@@ -189,10 +199,28 @@ npm run dist       # instalador (etapa 08)
 - 27/11/2026 — **Exportação:** `\r\n`, BOM, `;`, `centavosParaCampo` (sem milhar) e `dataBR`; ordem `data ASC, id ASC` para a planilha ficar cronológica. O período é inclusivo nas duas pontas e usa comparação de texto `AAAA-MM-DD` (funciona com o índice de data).
 - 27/11/2026 — **Diálogos sempre no main:** o renderer chama `window.api.dados.*`; o main abre o diálogo, grava/lê o arquivo e devolve `Resultado<T>`. Cancelar o diálogo devolve `dados: null` (não é erro).
 - 27/11/2026 — Nenhuma dependência nova na etapa 07.
+- 27/11/2026 — **Windows com instalador NSIS**, escolhido pelo dono na pergunta única da etapa 08. O pacote é gerado só para esse sistema; macOS e Linux ficam fora do escopo.
+- 27/11/2026 — **`productName: Financeiro 3D`** no `electron-builder.yml` (sem acentos), mantendo o `appId` e o nome do executável `financeiro-impressao-3d`. O `name` do `package.json` não mudou, então o `<userData>` continua `%APPDATA%\impressao3d-financeiro`; mudar o nome do app agora deslocaria a pasta de dados.
+- 27/11/2026 — **NSIS por usuário com assistente:** `oneClick: false`, `perMachine: false` e `allowToChangeInstallationDirectory: true`, sem administrador. Atalhos no menu Iniciar e na Área de Trabalho e `deleteAppDataOnUninstall: false` para preservar os dados.
+- 27/11/2026 — **Título da janela:** constante `NOME_APP = 'Financeiro 3D'` no main + `app.getVersion()`, e `page-title-updated` é cancelado para o `<title>` do HTML não apagar a versão. Não foi adicionado `productName` ao `package.json` justamente para não deslocar o `<userData>`.
+- 27/11/2026 — **Ícone:** usado o `build/icon.ico` existente (ícone padrão do Electron); a criação de um ícone próprio ficou em "Ideias futuras".
+- 27/11/2026 — **Sem assinatura de código** (fora do escopo): o Windows pode mostrar o SmartScreen; o `README.md` explica "Mais informações → Executar assim mesmo".
+- 27/11/2026 — **Verificação sem tocar no banco real:** o app empacotado foi iniciado com `--user-data-dir` apontando para uma pasta temporária, o que isola banco, backups e logs. O primeiro teste usou a pasta de produção real antes de eu perceber que `APPDATA` não isola o Electron; os dados de smoke foram removidos e a pasta `%APPDATA%\impressao3d-financeiro` foi apagada ao final.
+- 27/11/2026 — Nenhuma dependência nova na etapa 08.
 
 ## Pendências / dúvidas
 
-- Nenhuma impeditiva. Observações da etapa 07:
+- Nenhuma impeditiva. Observações da etapa 08:
+  - `npm run typecheck`, `npm test` (**174 testes**) e `npm run build` passam. `npm run dist` gera `release\impressao3d-financeiro-0.1.0-setup.exe`; os avisos `author is missed` e `no code signing certificate configured` são esperados (assinatura está fora do escopo).
+  - **Verificação automatizada do pacote: 12/12** no `release\win-unpacked\` e outras 12/12 no app instalado, usando `--user-data-dir` temporário. Foram conferidos: título `Financeiro 3D 0.1.0`, `app.info`, 11 categorias do seed, criação de categoria/despesa/venda, resumo (faturamento 10000, taxas 1000, despesas do lucro 1234, lucro 7766, margem 77,7%), backup automático, segunda instância (código 0, primeira viva), migration aplicada e persistência após fechar/reabrir. Depois de reinstalar por cima, vendas e despesas continuaram no banco.
+  - **Instalação:** instalador executado com `/S`; pasta `%LOCALAPPDATA%\Programs\financeiro-impressao-3d`; atalhos "Financeiro 3D" no menu Iniciar e na Área de Trabalho apontando para o exe. O app de teste ficou instalado nesta máquina.
+  - Conferir manualmente no uso real:
+    1. Abrir `release\impressao3d-financeiro-0.1.0-setup.exe` com duplo clique; se aparecer o SmartScreen, **Mais informações → Executar assim mesmo**; concluir o assistente e abrir pelo atalho.
+    2. Criar uma categoria, uma despesa e uma venda; conferir o Resumo e a tela Dados (backup do dia deve existir).
+    3. Fechar e reabrir; os dados devem continuar. Rodar o instalador de novo por cima e conferir de novo.
+    4. (Opcional) Desinstalar em Configurações → Aplicativos e conferir que `%APPDATA%\impressao3d-financeiro` (banco, backups e logs) continua lá.
+  - O primeiro teste do pacote usou a pasta de produção real antes de eu perceber que `APPDATA` não isola o Electron; os dados de smoke foram removidos e a pasta `%APPDATA%\impressao3d-financeiro` foi apagada ao final. A partir daí a verificação usou `--user-data-dir` temporário.
+- Observações da etapa 07 (continuam valendo):
   - `npm run typecheck`, `npm test` (**174 testes**), `npm run build` e `npx eslint` nos arquivos novos/alterados passam (0 problemas). O `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 07.
   - O `npm run dev` subiu sem erro de inicialização e o **backup automático do dia foi criado antes da janela** em `%APPDATA%\impressao3d-financeiro-dev\backups\financeiro-20261127-113734.db` (45 KB). A interação com a janela não é automatizada aqui; conferir manualmente:
     1. Dados → **Fazer backup agora**: a lista deve ganhar uma linha com nome, data/hora e tamanho; **Abrir pasta de backups** deve abrir o explorador na pasta certa.
@@ -248,7 +276,7 @@ npm run dist       # instalador (etapa 08)
 - Observações da etapa 02 (continuam valendo):
   - `npm run lint` passa com **0 erros**; ainda restam 3 avisos de formatação (prettier) em arquivos da etapa 01 — `migrar.ts`, `migrar.test.ts` e a linha 6 de `tipos.ts` — que não foram tocados para não alterar código antigo. Se quiser zerar: `npx prettier --write` neles.
   - O app subiu no `npm run dev` (main + preload + renderer compilando, banco `-dev` aberto) **sem erro de inicialização**, mas a interação com a janela não é automatizada aqui: conferir o checklist manual:
-    1. Categorias → "Nova categoria" → criar com nome repetido de outra (ex.: `energia` para a seed "Energia", ou `  ENERGIA `) → erro **no campo**, com o texto digitado preservado.
+    1. Categorias → "Nova categoria" → criar com nome repetido de outra (ex.: `energia` para a seed "Energia", ou ` ENERGIA`) → erro **no campo**, com o texto digitado preservado.
     2. Editar uma categoria (mudar nome e "Conta no lucro?") e salvar.
     3. Desativar e reativar pela lista.
     4. Excluir sem despesas → `ConfirmarModal` abre com foco no **Cancelar**, Esc cancela, e o foco volta para onde estava.
@@ -268,6 +296,8 @@ npm run dist       # instalador (etapa 08)
 
 - Busca insensível a acentos (ex.: `JOÃO` encontrar `João`): hoje o `LIKE` do SQLite só dobra ASCII. Daria para registrar uma função `sem_acento` no `node:sqlite` e usá-la no `WHERE`, se a busca começar a incomodar no uso real.
 
+- Criar um ícone próprio para o app e para o instalador (hoje é o ícone padrão do Electron em `build/icon.ico`).
+
 ## Histórico de sessões
 
 - 06/11/2026 — etapa 01 — concluída: esqueleto rodando (janela + menu, SQLite por migrations no main, IPC tipado `app.info()`, 5 testes passando, `typecheck` ok e smoke de empacotamento aprovado).
@@ -277,3 +307,4 @@ npm run dist       # instalador (etapa 08)
 - 07/11/2026 — etapa 05 — concluída: tela inicial `/resumo?mes=AAAA-MM` com cartões de faturamento, taxas, receita líquida, despesas do lucro, lucro (negativo em vermelho com `−`) e margem, investimentos à parte, blocos de despesas por categoria, vendas por canal e últimos 12 meses (uma consulta por bloco, meses vazios zerados e linha de total); serviço `resumo.ts`, IPC `resumo:obter` e `window.api.resumo`; 108 testes passando (cenário do prompt incluso), `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 26/11/2026 — etapa 06 — concluída: busca/filtros na URL (incluindo `?mes=todos` e totais filtrados), "Salvar e adicionar outro", "Duplicar", foco/Enter/Esc/`Ctrl+N`, erro IPC central com log em `<userData>/logs/erro.log`, `ErrorBoundary` e rota desconhecida, guards de payload em `shared/payload.ts`, revisão de segurança do Electron (CSP, permissões, webview) e acabamento visual (valores à direita, zebra, cores do lucro, janela pequena e estado da janela); 142 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 27/11/2026 — etapa 07 — concluída: página Dados com backup manual e automático diário (função `backup` do `node:sqlite`, rotação em 30, lista e abertura da pasta), exportação CSV de vendas/despesas com período e formato do Excel (BOM, `;`, `dd/mm/aaaa`, `1234,56`), importação em duas etapas (pré-visualização com erros `linha N`, releitura do arquivo, transação única, criação opcional de categorias e aviso de duplicata), backup automático antes de importar e modelos CSV; 174 testes passando, `typecheck`, `build` e `eslint` (0 problemas) ok e `npm run dev` abriu sem erro de inicialização (backup do dia criado).
+- 27/11/2026 — etapa 08 — concluída: instalador NSIS por usuário para Windows (`npm run dist` → `release\impressao3d-financeiro-0.1.0-setup.exe`), `productName` "Financeiro 3D", título da janela com versão, atalhos no menu Iniciar/Área de Trabalho e dados preservados em `<userData>` (desinstalar/reinstalar não apaga); verificação automatizada do pacote 12/12 (banco/migrations, categoria/despesa/venda, resumo, backup, segunda instância e persistência após reabrir e reinstalar) e README com o passo a passo do instalador e do SmartScreen.

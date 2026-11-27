@@ -15,7 +15,23 @@ npm test         # roda os testes (Vitest)
 npm run typecheck # verifica os tipos
 npm run build    # compila sem empacotar
 npm run pack     # empacota sem instalador (verificação)
+npm run dist     # gera o instalador em release/ (Windows)
 ```
+
+## Instalador (Windows)
+
+```bash
+npm run dist
+```
+
+O instalador sai em **`release\impressao3d-financeiro-0.1.0-setup.exe`** (o nome segue a versão do `package.json`). Ele instala **por usuário** em `%LOCALAPPDATA%\Programs\financeiro-impressao-3d`, sem pedir senha de administrador, e cria atalhos no menu Iniciar e na Área de Trabalho. O app abre ao final da instalação.
+
+- **SmartScreen:** como o app não tem assinatura de código, o Windows pode mostrar "O Windows protegeu o seu computador". Clique em **Mais informações → Executar assim mesmo**.
+- **Atualizar/reinstalar:** basta rodar o instalador novo por cima; o banco, os backups e os logs **não são apagados**.
+- **Desinstalar:** remove só o programa. Os dados do usuário continuam em `%APPDATA%\impressao3d-financeiro\`.
+- **Levar os dados para outro computador:** feche o app, copie `%APPDATA%\impressao3d-financeiro\dados\financeiro.db` e cole no mesmo lugar no outro computador (instale o app antes). Para restaurar um backup, siga a seção **Backup e restauração** abaixo.
+
+O `npm run pack` (sem instalador) gera a pasta `release\win-unpacked\` apenas para conferência.
 
 ## Onde ficam os dados
 
