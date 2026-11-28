@@ -1,9 +1,12 @@
 // Validação de formato dos dados que chegam pela API (renderer → main).
 // Os handlers IPC usam estas funções antes de chamar o serviço: o renderer
 // não é confiável, então nada de `as` no main. Código puro, testável.
+import { ehTipoInsumo } from './insumos'
 import type {
+  ConfiguracoesCalculadora,
   EntradaCategoria,
   EntradaDespesa,
+  EntradaInsumo,
   EntradaVenda,
   FiltroDespesas,
   FiltroVendas,
@@ -121,4 +124,38 @@ export function ehEntradaImportacao(
 /** Opções da pré-visualização/confirmação da importação. */
 export function ehOpcoesImportacao(valor: unknown): valor is { criarCategorias: boolean } {
   return ehObjeto(valor) && typeof valor.criarCategorias === 'boolean'
+}
+
+export function ehEntradaInsumo(valor: unknown): valor is EntradaInsumo {
+  if (!ehObjeto(valor)) return false
+  return (
+    ehTexto(valor.nome) &&
+    ehTipoInsumo(valor.tipo) &&
+    ehTexto(valor.material) &&
+    ehTexto(valor.cor) &&
+    ehTexto(valor.marca) &&
+    ehTexto(valor.pesoGramas) &&
+    ehTexto(valor.preco)
+  )
+}
+
+export function ehEntradaInsumoComId(valor: unknown): valor is EntradaInsumo & { id: number } {
+  return ehEntradaInsumo(valor) && ehId((valor as { id?: unknown }).id)
+}
+
+export function ehEntradaAtivoInsumo(valor: unknown): valor is { id: number; ativo: boolean } {
+  if (!ehObjeto(valor)) return false
+  return ehId(valor.id) && typeof valor.ativo === 'boolean'
+}
+
+export function ehConfiguracoesCalculadora(valor: unknown): valor is ConfiguracoesCalculadora {
+  if (!ehObjeto(valor)) return false
+  return (
+    ehTexto(valor.tarifaKwh) &&
+    ehTexto(valor.potenciaW) &&
+    ehTexto(valor.embalagem) &&
+    ehTexto(valor.perdas) &&
+    ehTexto(valor.margem) &&
+    ehTexto(valor.taxaPlataforma)
+  )
 }

@@ -1,16 +1,15 @@
 import { BrowserWindow, Menu, app, session } from 'electron'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
 import { abrirConexao, fecharConexao } from './db/conexao'
-import { migrar } from './db/migrar'
+import { prepararBanco } from './db/inicializar'
 import { registrarIpcApp } from './ipc/app'
 import { registrarIpcCategorias } from './ipc/categorias'
 import { registrarIpcDados } from './ipc/dados'
 import { registrarIpcDespesas } from './ipc/despesas'
+import { registrarIpcInsumos } from './ipc/insumos'
 import { registrarErro } from './ipc/registrar'
 import { registrarIpcResumo } from './ipc/resumo'
 import { registrarIpcVendas } from './ipc/vendas'
-import { backupAutomatico } from './servicos/dados'
 import {
   TAMANHO_MINIMO_JANELA,
   TAMANHO_PADRAO_JANELA,
@@ -54,12 +53,10 @@ if (!podeRodar) {
     )
     session.defaultSession.setPermissionCheckHandler(() => false)
 
-    // Banco: conexão + migrations antes de abrir a janela.
+    // Banco: backup automático antes das migrations e só então a janela.
     const banco = abrirConexao()
-    migrar(banco)
-
-    // Backup automático do dia (falha só vai para o log; não impede abrir).
-    await fazerBackupDoDia(banco)
+    const preparacao = await prepararBanco(banco, join(app.getPath('userData'), 'backups'))
+    if (preparacao.erroBackup) registrarErro('dados:backup-automatico', preparacao.erroBackup)
 
     registrarIpcApp()
     registrarIpcCategorias(banco)
@@ -67,6 +64,7 @@ if (!podeRodar) {
     registrarIpcVendas(banco)
     registrarIpcResumo(banco)
     registrarIpcDados(banco)
+    registrarIpcInsumos(banco)
 
     criarJanela()
 
@@ -78,16 +76,6 @@ if (!podeRodar) {
   app.on('will-quit', () => {
     fecharConexao()
   })
-}
-
-/** Um backup por dia em `<userData>/backups`; falha é só registrada no log. */
-async function fazerBackupDoDia(banco: DatabaseSync): Promise<void> {
-  try {
-    const resultado = await backupAutomatico(banco, join(app.getPath('userData'), 'backups'))
-    if (!resultado.ok) registrarErro('dados:backup-automatico', resultado.erro)
-  } catch (erro) {
-    registrarErro('dados:backup-automatico', erro)
-  }
 }
 
 function criarJanela(): BrowserWindow {

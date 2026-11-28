@@ -42,6 +42,19 @@ const api: Api = {
     previsualizarImportacao: (entrada) =>
       ipcRenderer.invoke('dados:previsualizarImportacao', entrada),
     confirmarImportacao: (entrada) => ipcRenderer.invoke('dados:confirmarImportacao', entrada)
+  },
+  insumos: {
+    listar: () => ipcRenderer.invoke('insumos:listar'),
+    listarAtivos: () => ipcRenderer.invoke('insumos:listarAtivos'),
+    obter: (id: number) => ipcRenderer.invoke('insumos:obter', id),
+    criar: (entrada) => ipcRenderer.invoke('insumos:criar', entrada),
+    atualizar: (entrada) => ipcRenderer.invoke('insumos:atualizar', entrada),
+    definirAtivo: (entrada) => ipcRenderer.invoke('insumos:definirAtivo', entrada),
+    excluir: (id: number) => ipcRenderer.invoke('insumos:excluir', id)
+  },
+  calculadora: {
+    obterConfiguracoes: () => ipcRenderer.invoke('calculadora:obterConfiguracoes'),
+    salvarConfiguracoes: (entrada) => ipcRenderer.invoke('calculadora:salvarConfiguracoes', entrada)
   }
 }
 

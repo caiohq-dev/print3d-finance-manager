@@ -2,7 +2,7 @@
 
 Este arquivo é a **memória entre sessões**. O agente lê no início e atualiza no fim de cada etapa.
 
-Última atualização: 27/11/2026 — etapa 08 concluída.
+Última atualização: 27/11/2026 — etapa 09 concluída.
 
 ## Etapas
 
@@ -14,7 +14,7 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - [x] 06 — Conforto e qualidade
 - [x] 07 — Backup, exportar e importar
 - [x] 08 — Empacotamento (instalador)
-- [ ] 09 — (opcional) Insumos e calculadora de custo
+- [x] 09 — (opcional) Insumos e calculadora de custo
 
 ### Etapa 01 — o que foi feito
 
@@ -99,6 +99,17 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - **Verificação automatizada do pacote** (com `--user-data-dir` temporário para não encostar em dados reais): **12/12** verificações passaram — janela abriu com o título certo; `app.info` respondeu; 11 categorias do seed; criar categoria, despesa (`12,34` → 1234) e venda (`100,00` com `10,00` de taxas → líquido 9000); resumo com faturamento 10000, despesas do lucro 1234, lucro 7766 e margem 77,7%; backup automático criado; segunda instância saiu com código 0 e a primeira continuou viva; banco com a migration aplicada; dados continuaram após fechar/reabrir.
 - **Instalação verificada:** o instalador foi executado em silêncio (`/S`), instalou em `%LOCALAPPDATA%\Programs\financeiro-impressao-3d`, criou os atalhos "Financeiro 3D" no menu Iniciar e na Área de Trabalho e o app instalado passou nas mesmas 12 verificações. Depois de reinstalar por cima, os dados continuaram lá.
 - **`README.md`** ganhou a seção **Instalador (Windows)** com `npm run dist`, caminho do instalador, instalação por usuário, aviso do SmartScreen, atualização/reinstalação sem perder dados, desinstalação, como levar o banco para outro computador e restauração manual.
+
+### Etapa 09 — o que foi feito
+
+- **Migration `002_insumos.sql`** (a `001_inicial.sql` não foi tocada) criando `insumos` (nome, tipo `filamento|resina|outro`, material, cor, marca, peso total em gramas, preço em centavos e `ativo`) e `configuracoes` (chave/valor em texto). CHECKs recusam tipo fora da lista, peso e preço não positivos e `ativo` fora de 0/1. Registrada em `src/main/db/migrations/index.ts`.
+- **Backup antes das migrations:** novo `src/main/db/inicializar.ts` com `prepararBanco(banco, pastaBackups, agora)`. Se o banco já tem tabelas, o backup automático do dia é feito **antes** de `migrar`; no primeiro uso (banco vazio) não há backup. Falha do backup vai para o log e as migrations seguem; erro de migration **não** é engolido. `src/main/index.ts` passou a usar essa ordem (antes o backup vinha depois das migrations).
+- **Regras puras em `src/shared/`:** `insumos.ts` (`paraGramas` aceita inteiro e ponto de milhar, `custoPorGrama` sem arredondar, `formatarCustoPorGrama` com 4 casas) e `calculadora.ts` (`paraNumero` aceita vírgula/ponto/`R$`/milhar, `calcularPeca` e `calcularComTexto`, além de `CONFIGURACOES_PADRAO`). Nenhum dos dois importa banco ou Electron.
+- **Fórmula da calculadora:** material = peso × custo/g; energia = horas × (W ÷ 1000) × tarifa; subtotal = material + energia + embalagem; custo total = subtotal × (1 + perdas%); preço sugerido = custo total ÷ (1 − margem% − taxa%); lucro = preço − custo total − taxa. As contas intermediárias usam precisão total; só os resultados finais viram centavos, e o lucro usa os valores já arredondados (bate com a tabela). Margem + taxa ≥ 100% é recusada com mensagem própria.
+- **Serviços e IPC:** `src/main/servicos/insumos.ts` (listar, listar ativos, obter, criar, atualizar, ativar/desativar e excluir) e `src/main/servicos/configuracoes.ts` (padrões quando não há nada salvo, mescla do que existe, validação e gravação transacional dos seis parâmetros). Handlers em `src/main/ipc/insumos.ts`, guards novos em `shared/payload.ts`, contrato em `shared/tipos.ts` e `window.api.insumos` / `window.api.calculadora` no preload.
+- **Telas:** menu **Insumos** (depois de Categorias) e rotas `/insumos`, `/insumos/nova`, `/insumos/:id/editar`, `/insumos/calculadora` e `/insumos/configuracoes`. A lista mostra nome, tipo, material, cor, marca, preço pago, peso do rolo e **custo por grama** (`R$ 0,0899/g`), com desativar/reativar e excluir via `ConfirmarModal`. O formulário valida nome, tipo, peso > 0 e preço > 0. A calculadora começa com os parâmetros salvos (editáveis sem salvar), usa só insumos **ativos** e mostra cada parcela, subtotal, perdas, custo total, taxa, preço sugerido e lucro estimado, com a nota de que é estimativa e **não entra no resumo mensal**. As configurações têm padrões razoáveis (`0,95`, `150`, `0,50`, `10`, `50`, `10`) e são rotuladas como estimativas.
+- **Testes novos (48, total 222):** `src/shared/insumos.test.ts` (conversão de gramas, `89,90 / 1.000 g = 0,0899`, formatação e tipos), `src/shared/calculadora.test.ts` (exemplo feito à mão centavo por centavo — material 1079, energia 50, embalagem 50, subtotal 1179, perdas 118, custo 1297, taxa 324, preço 3241 e lucro 1620 —, margem + taxa ≥ 100% e erros por campo), `src/main/servicos/insumos.test.ts` (CRUD, inativos fora da calculadora, validações e ordenação), `src/main/servicos/configuracoes.test.ts` (padrões, mescla, atualização sem duplicar, validações) e `src/main/db/inicializar.test.ts` (primeiro uso sem backup, banco populado com backup **sem** `insumos`, um backup por dia e falha de backup sem bloquear a migration). `migrar.test.ts` foi atualizado para 5 tabelas/2 migrations e ganhou CHECKs de insumos e aplicação da 002 num banco já populado.
+- **`README.md`** ganhou a seção **Insumos e calculadora de preço**, com o passo a passo e o aviso de que o cálculo é informativo.
 
 ## Versões usadas
 
@@ -207,9 +218,27 @@ npm run dist       # gera o instalador em release/ (Windows)
 - 27/11/2026 — **Sem assinatura de código** (fora do escopo): o Windows pode mostrar o SmartScreen; o `README.md` explica "Mais informações → Executar assim mesmo".
 - 27/11/2026 — **Verificação sem tocar no banco real:** o app empacotado foi iniciado com `--user-data-dir` apontando para uma pasta temporária, o que isola banco, backups e logs. O primeiro teste usou a pasta de produção real antes de eu perceber que `APPDATA` não isola o Electron; os dados de smoke foram removidos e a pasta `%APPDATA%\impressao3d-financeiro` foi apagada ao final.
 - 27/11/2026 — Nenhuma dependência nova na etapa 08.
+- 27/11/2026 — **Backup automático antes das migrations:** `prepararBanco` faz o backup do dia quando o banco já tem tabelas e só depois chama `migrar`. Assim uma atualização do app nunca é a primeira cópia dos dados. No primeiro uso (sem tabelas) não há backup. Falha de backup é registrada e não impede a migration; falha de migration continua sendo lançada.
+- 27/11/2026 — **Parâmetros da calculadora em texto decimal** (`configuracoes.valor`): `0,95`, `150` etc., porque são percentuais/tarifas e não valores monetários. A conversão para número acontece só na calculadora (`paraNumero`); o resto do app continua em centavos inteiros. Nenhum parâmetro é semeado na migration: o serviço devolve os padrões para chaves ausentes e mescla o que estiver salvo.
+- 27/11/2026 — **Padrões da calculadora:** tarifa `0,95` R$/kWh, potência `150` W, embalagem `0,50` R$, perdas `10%`, margem `50%` e taxa `10%`. São estimativas iniciais, todas editáveis e salvas em `/insumos/configuracoes`.
+- 27/11/2026 — **Cálculo puro em `src/shared/calculadora.ts`:** a tela chama a mesma função que os testes, sem banco. As contas intermediárias não são arredondadas; só os valores exibidos viram centavos. O lucro é `preço arredondado − custo arredondado − taxa arredondada`, para bater exatamente com a tabela da tela.
+- 27/11/2026 — **Insumos inativos somem da calculadora, não da lista:** `listarInsumosAtivos` é usado só pela calculadora; a tela de insumos mostra todos, com os inativos no fim e o botão "Reativar". Excluir é definitivo e sempre pede confirmação no `ConfirmarModal`.
+- 27/11/2026 — **Peso do rolo em gramas inteiras:** `paraGramas` aceita `1000` ou `1.000` e recusa decimais/zero/negativos. O custo por grama não é gravado: é derivado de preço ÷ peso, então editar qualquer um dos dois atualiza a lista e a calculadora na hora.
+- 27/11/2026 — Nenhuma dependência nova na etapa 09.
 
 ## Pendências / dúvidas
 
+- Nenhuma impeditiva. Observações da etapa 09:
+  - `npm run typecheck`, `npm test` (**222 testes**, 48 novos), `npm run build` e `npx eslint` nos arquivos novos/alterados passam (0 problemas). O `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 09.
+  - A janela não foi aberta nesta sessão; conferir manualmente com `npm run dev`:
+    1. **Insumos → Novo insumo**: cadastrar dois (ex.: PLA preto, 1.000 g, `89,90`; PETG azul, 750 g, `120,00`). A lista deve mostrar `R$ 0,0899/g` e `R$ 0,1600/g`.
+    2. **Desativar** o segundo: ele continua na lista (no fim, como Inativo) e some da calculadora. Reativar e conferir que volta.
+    3. **Configurações**: salvar valores diferentes, sair e voltar; a calculadora deve abrir com eles. Tentar margem `95` + taxa `5`: deve recusar com "A soma da margem com a taxa da plataforma precisa ser menor que 100%."
+    4. **Calculadora** com PLA (`0,0899/g`), peça `120 g`, `3,5 h`, tarifa `0,95`, potência `150 W`, embalagem `0,50`, perdas `10%`, margem `50%` e taxa `10%`: material `R$ 10,79`, energia `R$ 0,50`, embalagem `R$ 0,50`, subtotal `R$ 11,79`, perdas `R$ 1,18`, custo total `R$ 12,97`, taxa `R$ 3,24`, preço sugerido `R$ 32,41` e lucro `R$ 16,20`. Ajustar um parâmetro na tela e conferir que recalcula sem salvar.
+    5. **Resumo mensal** antes e depois de usar a calculadora: os cartões e as listas não podem mudar (a calculadora não grava nada).
+    6. **Excluir** um insumo: `ConfirmarModal` com foco no Cancelar; Esc cancela; confirmar remove.
+    7. **Atualização de banco**: abrir o app com o banco `-dev` já existente; a tela Dados deve listar um backup novo do dia e os dados antigos devem continuar. O backup gerado nessa atualização **não** contém `insumos`/`configuracoes` (ele é anterior à migration); é o esperado.
+  - Conferido por teste automatizado: aplicação da 002 num banco só com a 001 preserva categorias/despesas/vendas; o backup criado antes da migration é abrível e não tem as tabelas novas; uma falha de backup não impede a migration; inativos ficam fora de `listarInsumosAtivos`; margem + taxa ≥ 100% é recusada no serviço e na função pura.
 - Nenhuma impeditiva. Observações da etapa 08:
   - `npm run typecheck`, `npm test` (**174 testes**) e `npm run build` passam. `npm run dist` gera `release\impressao3d-financeiro-0.1.0-setup.exe`; os avisos `author is missed` e `no code signing certificate configured` são esperados (assinatura está fora do escopo).
   - **Verificação automatizada do pacote: 12/12** no `release\win-unpacked\` e outras 12/12 no app instalado, usando `--user-data-dir` temporário. Foram conferidos: título `Financeiro 3D 0.1.0`, `app.info`, 11 categorias do seed, criação de categoria/despesa/venda, resumo (faturamento 10000, taxas 1000, despesas do lucro 1234, lucro 7766, margem 77,7%), backup automático, segunda instância (código 0, primeira viva), migration aplicada e persistência após fechar/reabrir. Depois de reinstalar por cima, vendas e despesas continuaram no banco.
@@ -298,6 +327,12 @@ npm run dist       # gera o instalador em release/ (Windows)
 
 - Criar um ícone próprio para o app e para o instalador (hoje é o ícone padrão do Electron em `build/icon.ico`).
 
+- Controle de estoque dos insumos (gramas restantes por rolo) e baixa automática ao registrar uma venda — ficou fora da etapa 09 de propósito.
+
+- Vincular a peça calculada à venda (insumo, peso e tempo) para medir o lucro real por peça, em vez de só estimar antes de vender.
+
+- Histórico de preço dos filamentos, para saber quando o custo por grama subiu.
+
 ## Histórico de sessões
 
 - 06/11/2026 — etapa 01 — concluída: esqueleto rodando (janela + menu, SQLite por migrations no main, IPC tipado `app.info()`, 5 testes passando, `typecheck` ok e smoke de empacotamento aprovado).
@@ -308,3 +343,4 @@ npm run dist       # gera o instalador em release/ (Windows)
 - 26/11/2026 — etapa 06 — concluída: busca/filtros na URL (incluindo `?mes=todos` e totais filtrados), "Salvar e adicionar outro", "Duplicar", foco/Enter/Esc/`Ctrl+N`, erro IPC central com log em `<userData>/logs/erro.log`, `ErrorBoundary` e rota desconhecida, guards de payload em `shared/payload.ts`, revisão de segurança do Electron (CSP, permissões, webview) e acabamento visual (valores à direita, zebra, cores do lucro, janela pequena e estado da janela); 142 testes passando, `typecheck`, `build` e `lint` (0 erros) ok e `npm run dev` abriu sem erro de inicialização.
 - 27/11/2026 — etapa 07 — concluída: página Dados com backup manual e automático diário (função `backup` do `node:sqlite`, rotação em 30, lista e abertura da pasta), exportação CSV de vendas/despesas com período e formato do Excel (BOM, `;`, `dd/mm/aaaa`, `1234,56`), importação em duas etapas (pré-visualização com erros `linha N`, releitura do arquivo, transação única, criação opcional de categorias e aviso de duplicata), backup automático antes de importar e modelos CSV; 174 testes passando, `typecheck`, `build` e `eslint` (0 problemas) ok e `npm run dev` abriu sem erro de inicialização (backup do dia criado).
 - 27/11/2026 — etapa 08 — concluída: instalador NSIS por usuário para Windows (`npm run dist` → `release\impressao3d-financeiro-0.1.0-setup.exe`), `productName` "Financeiro 3D", título da janela com versão, atalhos no menu Iniciar/Área de Trabalho e dados preservados em `<userData>` (desinstalar/reinstalar não apaga); verificação automatizada do pacote 12/12 (banco/migrations, categoria/despesa/venda, resumo, backup, segunda instância e persistência após reabrir e reinstalar) e README com o passo a passo do instalador e do SmartScreen.
+- 27/11/2026 — etapa 09 — concluída: migration `002_insumos.sql` com `insumos` e `configuracoes`, backup automático **antes** das migrations, CRUD de insumos com custo por grama e ativação, configurações da calculadora em texto decimal com padrões, e calculadora de preço por peça (material, energia, embalagem, perdas, custo total, taxa, preço sugerido e lucro) numa função pura em `src/shared/calculadora.ts`; 48 testes novos (222 no total), `typecheck`, `build` e `eslint` (0 problemas) ok.

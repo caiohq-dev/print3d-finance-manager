@@ -1,10 +1,14 @@
 import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router'
 import ErrorBoundary from './componentes/ErrorBoundary'
+import Calculadora from './paginas/Calculadora'
+import CalculadoraConfiguracoes from './paginas/CalculadoraConfiguracoes'
 import Categorias from './paginas/Categorias'
 import CategoriaForm from './paginas/CategoriaForm'
 import Dados from './paginas/Dados'
 import Despesas from './paginas/Despesas'
 import DespesaForm from './paginas/DespesaForm'
+import InsumoForm from './paginas/InsumoForm'
+import Insumos from './paginas/Insumos'
 import NaoEncontrada from './paginas/NaoEncontrada'
 import Resumo from './paginas/Resumo'
 import Vendas from './paginas/Vendas'
@@ -28,6 +32,9 @@ function Layout(): React.JSX.Element {
           <NavLink to="/categorias" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
             Categorias
           </NavLink>
+          <NavLink to="/insumos" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
+            Insumos
+          </NavLink>
           <NavLink to="/dados" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
             Dados
           </NavLink>
@@ -46,6 +53,11 @@ function Layout(): React.JSX.Element {
           <Route path="/categorias" element={<Categorias />} />
           <Route path="/categorias/nova" element={<CategoriaForm key="nova" />} />
           <Route path="/categorias/:id/editar" element={<CategoriaForm key="editar" />} />
+          <Route path="/insumos" element={<Insumos />} />
+          <Route path="/insumos/nova" element={<InsumoForm key="nova" />} />
+          <Route path="/insumos/calculadora" element={<Calculadora />} />
+          <Route path="/insumos/configuracoes" element={<CalculadoraConfiguracoes />} />
+          <Route path="/insumos/:id/editar" element={<InsumoForm key="editar" />} />
           <Route path="/dados" element={<Dados />} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>

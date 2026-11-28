@@ -227,6 +227,46 @@ export type ArquivoGerado = {
   linhas: number
 }
 
+/** Tipo de insumo aceito no cadastro (etapa 09). */
+export type TipoInsumo = 'filamento' | 'resina' | 'outro'
+
+/** Insumo como o renderer enxerga (sem `snake_case` do banco). */
+export type Insumo = {
+  id: number
+  nome: string
+  tipo: TipoInsumo
+  material: string | null
+  cor: string | null
+  marca: string | null
+  pesoTotalGramas: number
+  precoCentavos: number
+  ativo: boolean
+}
+
+/** O que o formulário de insumo envia. Peso e preço são o texto digitado. */
+export type EntradaInsumo = {
+  nome: string
+  tipo: TipoInsumo
+  material: string
+  cor: string
+  marca: string
+  pesoGramas: string
+  preco: string
+}
+
+/**
+ * Parâmetros da calculadora guardados em `configuracoes` como texto decimal.
+ * A conversão para número acontece só na calculadora (etapa 09).
+ */
+export type ConfiguracoesCalculadora = {
+  tarifaKwh: string
+  potenciaW: string
+  embalagem: string
+  perdas: string
+  margem: string
+  taxaPlataforma: string
+}
+
 /** Forma de `window.api`, derivada dos tipos acima. */
 export type Api = {
   app: {
@@ -286,5 +326,23 @@ export type Api = {
     confirmarImportacao: (entrada: {
       criarCategorias: boolean
     }) => Promise<Resultado<ResultadoImportacao>>
+  }
+  insumos: {
+    /** Todos os insumos, ativos primeiro. */
+    listar: () => Promise<Resultado<Insumo[]>>
+    /** Só os ativos, para a calculadora. */
+    listarAtivos: () => Promise<Resultado<Insumo[]>>
+    obter: (id: number) => Promise<Resultado<Insumo>>
+    criar: (entrada: EntradaInsumo) => Promise<Resultado<Insumo>>
+    atualizar: (entrada: EntradaInsumo & { id: number }) => Promise<Resultado<Insumo>>
+    definirAtivo: (entrada: { id: number; ativo: boolean }) => Promise<Resultado<Insumo>>
+    excluir: (id: number) => Promise<Resultado<null>>
+  }
+  calculadora: {
+    /** Parâmetros salvos; chaves ausentes voltam com os padrões. */
+    obterConfiguracoes: () => Promise<Resultado<ConfiguracoesCalculadora>>
+    salvarConfiguracoes: (
+      entrada: ConfiguracoesCalculadora
+    ) => Promise<Resultado<ConfiguracoesCalculadora>>
   }
 }

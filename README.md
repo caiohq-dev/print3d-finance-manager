@@ -50,6 +50,48 @@ O `npm run pack` (sem instalador) gera a pasta `release\win-unpacked\` apenas pa
   3. Copie o backup escolhido da pasta `backups\` por cima de `dados\financeiro.db`.
   4. Abra o app. Se o backup for de uma versão anterior do schema, as migrations pendentes são aplicadas sozinhas.
 
+## Insumos e calculadora de preço
+
+O menu **Insumos** serve para precificar uma peça antes de vender. Ele é independente do financeiro: **nada do que é calculado aqui entra no resumo mensal** nem cria despesas ou vendas.
+
+### Cadastro de insumos
+
+Em **Insumos → Novo insumo**, informe nome, tipo (filamento, resina ou outro), material, cor, marca, **peso total do rolo em gramas** e **preço pago**. A lista mostra o **custo por grama** com 4 casas decimais:
+
+```text
+R$ 89,90 ÷ 1.000 g = R$ 0,0899/g
+```
+
+Desativar um insumo mantém o histórico, mas o esconde da calculadora; **Reativar** traz de volta. **Excluir** apaga de vez e pede confirmação.
+
+### Configurações da calculadora
+
+Em **Insumos → Configurações**, ajuste os valores usados como ponto de partida (todos são **estimativas**):
+
+| Parâmetro                  | Padrão |
+| -------------------------- | ------ |
+| Tarifa de energia (R$/kWh) | 0,95   |
+| Potência da impressora (W) | 150    |
+| Embalagem por peça (R$)    | 0,50   |
+| Perdas / falhas (%)        | 10     |
+| Margem desejada (%)        | 50     |
+| Taxa da plataforma (%)     | 10     |
+
+Aceitam vírgula (`0,95`). A soma da margem com a taxa precisa ser **menor que 100%**.
+
+### Calculadora
+
+Em **Insumos → Calculadora**, escolha o insumo, o peso da peça (g) e o tempo de impressão (horas, aceita decimais como `3,5`). Os parâmetros vêm das configurações, mas podem ser alterados só para aquela conta, sem salvar. A tela mostra cada parcela e o resultado:
+
+- material = peso da peça × custo por grama
+- energia = horas × (potência ÷ 1000) × tarifa
+- subtotal = material + energia + embalagem
+- custo total = subtotal × (1 + perdas%)
+- preço sugerido = custo total ÷ (1 − margem% − taxa%)
+- lucro estimado = preço sugerido − custo total − taxa
+
+O resultado é uma **estimativa de precificação**; confira o custo do insumo e os parâmetros antes de usar o preço.
+
 ## CSV (exportar e importar)
 
 A tela **Dados** exporta vendas e despesas e importa o histórico da planilha. O formato foi escolhido para o Excel em português abrir direto:
