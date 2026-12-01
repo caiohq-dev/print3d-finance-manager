@@ -7,6 +7,7 @@ import { registrarIpcCategorias } from './ipc/categorias'
 import { registrarIpcDados } from './ipc/dados'
 import { registrarIpcDespesas } from './ipc/despesas'
 import { registrarIpcInsumos } from './ipc/insumos'
+import { registrarIpcProdutos } from './ipc/produtos'
 import { registrarErro } from './ipc/registrar'
 import { registrarIpcResumo } from './ipc/resumo'
 import { registrarIpcVendas } from './ipc/vendas'
@@ -65,6 +66,7 @@ if (!podeRodar) {
     registrarIpcResumo(banco)
     registrarIpcDados(banco)
     registrarIpcInsumos(banco)
+    registrarIpcProdutos(banco)
 
     criarJanela()
 

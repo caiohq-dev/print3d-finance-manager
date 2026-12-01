@@ -7,6 +7,7 @@ import type {
   EntradaCategoria,
   EntradaDespesa,
   EntradaInsumo,
+  EntradaProduto,
   EntradaVenda,
   FiltroDespesas,
   FiltroVendas,
@@ -38,7 +39,9 @@ export function ehEntradaVenda(valor: unknown): valor is EntradaVenda {
     ehTexto(valor.canal) &&
     ehTexto(valor.valor) &&
     ehTexto(valor.taxas) &&
-    ehTexto(valor.observacao)
+    ehTexto(valor.observacao) &&
+    // Opcional: ausente e `null` significam "sem produto".
+    (valor.produtoId === undefined || valor.produtoId === null || ehId(valor.produtoId))
   )
 }
 
@@ -144,6 +147,26 @@ export function ehEntradaInsumoComId(valor: unknown): valor is EntradaInsumo & {
 }
 
 export function ehEntradaAtivoInsumo(valor: unknown): valor is { id: number; ativo: boolean } {
+  if (!ehObjeto(valor)) return false
+  return ehId(valor.id) && typeof valor.ativo === 'boolean'
+}
+
+export function ehEntradaProduto(valor: unknown): valor is EntradaProduto {
+  if (!ehObjeto(valor)) return false
+  return (
+    ehTexto(valor.nome) &&
+    ehId(valor.insumoId) &&
+    ehTexto(valor.pesoGramas) &&
+    ehTexto(valor.horas) &&
+    ehTexto(valor.preco)
+  )
+}
+
+export function ehEntradaProdutoComId(valor: unknown): valor is EntradaProduto & { id: number } {
+  return ehEntradaProduto(valor) && ehId((valor as { id?: unknown }).id)
+}
+
+export function ehEntradaAtivoProduto(valor: unknown): valor is { id: number; ativo: boolean } {
   if (!ehObjeto(valor)) return false
   return ehId(valor.id) && typeof valor.ativo === 'boolean'
 }

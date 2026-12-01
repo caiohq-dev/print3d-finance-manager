@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { hoje } from '../../../shared/datas'
 import { centavosParaCampo } from '../../../shared/dinheiro'
-import type { Venda } from '../../../shared/tipos'
+import type { Produto, Venda } from '../../../shared/tipos'
 import {
   data as validarData,
   errosPorCampo,
@@ -32,12 +32,14 @@ export default function VendaForm(): React.JSX.Element {
 
   const [data, setData] = useState(hoje())
   const [cliente, setCliente] = useState('')
+  const [produtoId, setProdutoId] = useState('')
   const [descricao, setDescricao] = useState('')
   const [canal, setCanal] = useState('')
   const [valor, setValor] = useState('')
   const [taxas, setTaxas] = useState('')
   const [observacao, setObservacao] = useState('')
 
+  const [produtos, setProdutos] = useState<Produto[]>([])
   const [canais, setCanais] = useState<string[]>([])
   const [erros, setErros] = useState<ErrosPorCampo>({})
   const [erroGeral, setErroGeral] = useState<string | null>(null)
@@ -54,10 +56,14 @@ export default function VendaForm(): React.JSX.Element {
 
     let vivo = true
     void (async () => {
-      const listaCanais = await window.api.vendas.canais()
+      const [listaCanais, listaProdutos] = await Promise.all([
+        window.api.vendas.canais(),
+        window.api.produtos.listar()
+      ])
       if (!vivo) return
       // Sem as sugestões o campo continua sendo texto livre; não bloqueia o formulário.
       if (listaCanais.ok) setCanais(listaCanais.dados)
+      if (listaProdutos.ok) setProdutos(listaProdutos.dados)
 
       let venda: Venda | null = null
       if (!ehNova) {
@@ -74,6 +80,7 @@ export default function VendaForm(): React.JSX.Element {
       if (venda) {
         setData(venda.data)
         setCliente(venda.cliente ?? '')
+        setProdutoId(venda.produtoId === null ? '' : String(venda.produtoId))
         setDescricao(venda.descricao)
         setCanal(venda.canal ?? '')
         setValor(centavosParaCampo(venda.valorCentavos))
@@ -83,6 +90,7 @@ export default function VendaForm(): React.JSX.Element {
         // Duplicar copia os dados, mas a data é sempre hoje.
         setData(hoje())
         setCliente(duplicar.cliente ?? '')
+        setProdutoId(duplicar.produtoId === null ? '' : String(duplicar.produtoId))
         setDescricao(duplicar.descricao)
         setCanal(duplicar.canal ?? '')
         setValor(centavosParaCampo(duplicar.valorCentavos))
@@ -96,6 +104,19 @@ export default function VendaForm(): React.JSX.Element {
       vivo = false
     }
   }, [ehNova, idInvalido, numeroId, estadoDuplicar])
+
+  /**
+   * Produto escolhido: preenche descrição e valor, que continuam editáveis.
+   * "Sem produto" não apaga o que já foi digitado.
+   */
+  function escolherProduto(selecionado: string): void {
+    setProdutoId(selecionado)
+    if (selecionado === '') return
+    const produto = produtos.find((item) => String(item.id) === selecionado)
+    if (!produto) return
+    setDescricao(produto.nome)
+    setValor(centavosParaCampo(produto.precoCentavos))
+  }
 
   async function salvar(evento: FormEvent<HTMLFormElement>): Promise<void> {
     evento.preventDefault()
@@ -128,7 +149,8 @@ export default function VendaForm(): React.JSX.Element {
       canal: canal.trim(),
       valor,
       taxas,
-      observacao: observacao.trim()
+      observacao: observacao.trim(),
+      produtoId: produtoId === '' ? null : Number(produtoId)
     }
     const resultado = ehNova
       ? await window.api.vendas.criar(entrada)
@@ -145,6 +167,7 @@ export default function VendaForm(): React.JSX.Element {
     if (salvarEAdicionar) {
       // Mantém data e canal; limpa o resto para o próximo lançamento.
       setCliente('')
+      setProdutoId('')
       setDescricao('')
       setValor('')
       setTaxas('')
@@ -240,6 +263,26 @@ export default function VendaForm(): React.JSX.Element {
             onChange: (evento) => setCliente(evento.target.value)
           }}
         />
+
+        <Campo
+          id="produto"
+          rotulo="Produto"
+          ajuda="Opcional — escolher um produto preenche a descrição e o valor, que continuam editáveis."
+          select={{
+            value: produtoId,
+            onChange: (evento) => escolherProduto(evento.target.value)
+          }}
+        >
+          <option value="">Sem produto</option>
+          {produtos
+            .filter((item) => item.ativo || String(item.id) === produtoId)
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.nome}
+                {item.ativo ? '' : ' (inativo)'}
+              </option>
+            ))}
+        </Campo>
 
         <Campo
           id="descricao"

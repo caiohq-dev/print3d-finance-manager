@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   ehEntradaAtiva,
+  ehEntradaAtivoProduto,
   ehEntradaCategoria,
   ehEntradaCategoriaComId,
   ehEntradaDespesa,
   ehEntradaDespesaComId,
+  ehEntradaProduto,
+  ehEntradaProdutoComId,
   ehEntradaVenda,
   ehEntradaVendaComId,
   ehFiltroDespesas,
@@ -35,6 +38,14 @@ const despesa = {
 }
 
 const categoria = { nome: 'Embalagem', contaNoLucro: true }
+
+const produto = {
+  nome: 'Suporte de headset',
+  insumoId: 1,
+  pesoGramas: '120',
+  horas: '3,5',
+  preco: '32,41'
+}
 
 describe('ehId', () => {
   it('aceita inteiro positivo', () => {
@@ -68,14 +79,41 @@ describe('entradas de venda', () => {
     expect(ehEntradaVendaComId({ ...venda, id: 3 })).toBe(true)
   })
 
+  it('aceita produto ausente, nulo ou com id válido', () => {
+    expect(ehEntradaVenda({ ...venda, produtoId: undefined })).toBe(true)
+    expect(ehEntradaVenda({ ...venda, produtoId: null })).toBe(true)
+    expect(ehEntradaVenda({ ...venda, produtoId: 5 })).toBe(true)
+  })
+
   it('recusa campo faltando, tipo errado, array e null', () => {
     expect(ehEntradaVenda({ ...venda, descricao: undefined })).toBe(false)
     expect(ehEntradaVenda({ ...venda, cliente: 42 })).toBe(false)
     expect(ehEntradaVenda({ ...venda, valor: {} })).toBe(false)
     expect(ehEntradaVenda({ ...venda, taxas: null })).toBe(false)
+    expect(ehEntradaVenda({ ...venda, produtoId: 0 })).toBe(false)
+    expect(ehEntradaVenda({ ...venda, produtoId: '5' })).toBe(false)
     expect(ehEntradaVenda([venda])).toBe(false)
     expect(ehEntradaVenda(null)).toBe(false)
     expect(ehEntradaVendaComId({ ...venda, id: '3' })).toBe(false)
+  })
+})
+
+describe('entradas de produto', () => {
+  it('aceita o formato completo', () => {
+    expect(ehEntradaProduto(produto)).toBe(true)
+    expect(ehEntradaProdutoComId({ ...produto, id: 3 })).toBe(true)
+    expect(ehEntradaAtivoProduto({ id: 3, ativo: false })).toBe(true)
+  })
+
+  it('recusa insumo em texto, campo faltando e ativo em texto', () => {
+    expect(ehEntradaProduto({ ...produto, insumoId: '1' })).toBe(false)
+    expect(ehEntradaProduto({ ...produto, insumoId: 0 })).toBe(false)
+    expect(ehEntradaProduto({ ...produto, pesoGramas: undefined })).toBe(false)
+    expect(ehEntradaProduto({ ...produto, preco: {} })).toBe(false)
+    expect(ehEntradaProduto(null)).toBe(false)
+    expect(ehEntradaProdutoComId({ ...produto, id: -1 })).toBe(false)
+    expect(ehEntradaAtivoProduto({ id: 3, ativo: 'sim' })).toBe(false)
+    expect(ehEntradaAtivoProduto({ id: 0, ativo: true })).toBe(false)
   })
 })
 

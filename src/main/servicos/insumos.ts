@@ -139,6 +139,15 @@ export function definirAtivoInsumo(
 
 export function excluirInsumo(banco: DatabaseSync, id: number): Resultado<null> {
   try {
+    // Produto usa o insumo para calcular o custo: desativar preserva o histórico.
+    const usado = banco.prepare('SELECT COUNT(*) AS n FROM produtos WHERE insumo_id = ?').get(id)
+    if (Number(usado?.['n'] ?? 0) > 0) {
+      return {
+        ok: false,
+        erro: 'Este insumo está sendo usado por um produto. Desative-o em vez de excluir.'
+      }
+    }
+
     const resultado = banco.prepare('DELETE FROM insumos WHERE id = ?').run(id)
     if (Number(resultado.changes) === 0) return { ok: false, erro: MENSAGEM_NAO_ENCONTRADO }
     return { ok: true, dados: null }

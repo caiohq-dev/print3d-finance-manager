@@ -33,14 +33,20 @@ type LinhaVenda = {
   valor_centavos: number
   taxas_centavos: number
   observacao: string | null
+  produto_id: number | null
+  produto_nome: string | null
   criado_em: string
   atualizado_em: string
 }
 
+// O produto é só uma referência: se ele for excluído, a venda continua e o
+// nome fica nulo (ON DELETE SET NULL).
 const SQL_SELECT = `
-  SELECT id, data, cliente, descricao, canal, valor_centavos, taxas_centavos,
-         observacao, criado_em, atualizado_em
-  FROM vendas`
+  SELECT v.id, v.data, v.cliente, v.descricao, v.canal, v.valor_centavos,
+         v.taxas_centavos, v.observacao, v.produto_id, p.nome AS produto_nome,
+         v.criado_em, v.atualizado_em
+  FROM vendas v
+  LEFT JOIN produtos p ON p.id = v.produto_id`
 
 /**
  * Vendas do mês (ou de todos os meses) aplicando busca e filtro de canal.
@@ -64,25 +70,25 @@ export function listarVendas(banco: DatabaseSync, filtro: FiltroVendas): Resulta
 
     if (mes !== 'todos') {
       const [inicio, fim] = intervaloDoMes(mes)
-      condicoes.push('data >= ? AND data < ?')
+      condicoes.push('v.data >= ? AND v.data < ?')
       parametros.push(inicio, fim)
     }
 
     if (busca !== '') {
       // `LIKE` no SQLite já ignora maiúsculas/minúsculas para ASCII.
-      condicoes.push(`(cliente LIKE ? ESCAPE '!' OR descricao LIKE ? ESCAPE '!')`)
+      condicoes.push(`(v.cliente LIKE ? ESCAPE '!' OR v.descricao LIKE ? ESCAPE '!')`)
       const padrao = `%${escaparLike(busca)}%`
       parametros.push(padrao, padrao)
     }
 
     if (canal !== '') {
-      condicoes.push('TRIM(canal) = ? COLLATE NOCASE')
+      condicoes.push('TRIM(v.canal) = ? COLLATE NOCASE')
       parametros.push(canal)
     }
 
     const where = condicoes.length > 0 ? ` WHERE ${condicoes.join(' AND ')}` : ''
     const linhas = banco
-      .prepare(`${SQL_SELECT}${where} ORDER BY data DESC, id DESC`)
+      .prepare(`${SQL_SELECT}${where} ORDER BY v.data DESC, v.id DESC`)
       .all(...parametros) as unknown as LinhaVenda[]
 
     const vendas = linhas.map(paraVenda)
@@ -107,7 +113,7 @@ export function listarVendas(banco: DatabaseSync, filtro: FiltroVendas): Resulta
 /** Uma venda pelo id. */
 export function obterVenda(banco: DatabaseSync, id: number): Resultado<Venda> {
   try {
-    const linha = banco.prepare(`${SQL_SELECT} WHERE id = ?`).get(id) as LinhaVenda | undefined
+    const linha = banco.prepare(`${SQL_SELECT} WHERE v.id = ?`).get(id) as LinhaVenda | undefined
     if (!linha) return { ok: false, erro: MENSAGEM_NAO_ENCONTRADA }
     return { ok: true, dados: paraVenda(linha) }
   } catch {
@@ -117,15 +123,16 @@ export function obterVenda(banco: DatabaseSync, id: number): Resultado<Venda> {
 
 /** Cria a venda depois de validar data, descrição, valor e taxas. */
 export function criarVenda(banco: DatabaseSync, entrada: EntradaVenda): Resultado<Venda> {
-  const validacao = validarEntrada(entrada)
+  const validacao = validarEntrada(banco, entrada)
   if (!validacao.ok) return validacao
 
   try {
     const dados = validacao.dados
     const resultado = banco
       .prepare(
-        `INSERT INTO vendas (data, cliente, descricao, canal, valor_centavos, taxas_centavos, observacao)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO vendas
+           (data, cliente, descricao, canal, valor_centavos, taxas_centavos, observacao, produto_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         dados.data,
@@ -134,7 +141,8 @@ export function criarVenda(banco: DatabaseSync, entrada: EntradaVenda): Resultad
         dados.canal,
         dados.valorCentavos,
         dados.taxasCentavos,
-        dados.observacao
+        dados.observacao,
+        dados.produtoId
       )
     return obterVenda(banco, Number(resultado.lastInsertRowid))
   } catch {
@@ -147,7 +155,7 @@ export function atualizarVenda(
   banco: DatabaseSync,
   entrada: EntradaVenda & { id: number }
 ): Resultado<Venda> {
-  const validacao = validarEntrada(entrada)
+  const validacao = validarEntrada(banco, entrada)
   if (!validacao.ok) return validacao
 
   try {
@@ -156,7 +164,8 @@ export function atualizarVenda(
       .prepare(
         `UPDATE vendas
          SET data = ?, cliente = ?, descricao = ?, canal = ?, valor_centavos = ?,
-             taxas_centavos = ?, observacao = ?, atualizado_em = datetime('now','localtime')
+             taxas_centavos = ?, observacao = ?, produto_id = ?,
+             atualizado_em = datetime('now','localtime')
          WHERE id = ?`
       )
       .run(
@@ -167,6 +176,7 @@ export function atualizarVenda(
         dados.valorCentavos,
         dados.taxasCentavos,
         dados.observacao,
+        dados.produtoId,
         entrada.id
       )
     if (Number(resultado.changes) === 0) return { ok: false, erro: MENSAGEM_NAO_ENCONTRADA }
@@ -227,12 +237,13 @@ type EntradaValidada = {
   valorCentavos: number
   taxasCentavos: number
   observacao: string | null
+  produtoId: number | null
 }
 
 type ResultadoValidacao =
   { ok: true; dados: EntradaValidada } | { ok: false; erro: string; campos: ErrosPorCampo }
 
-function validarEntrada(entrada: EntradaVenda): ResultadoValidacao {
+function validarEntrada(banco: DatabaseSync, entrada: EntradaVenda): ResultadoValidacao {
   if (typeof entrada !== 'object' || entrada === null) {
     return { ok: false, erro: MENSAGEM_CAMPOS, campos: {} }
   }
@@ -251,6 +262,17 @@ function validarEntrada(entrada: EntradaVenda): ResultadoValidacao {
   const avisoTaxas = taxasOpcionais(entrada.valor, entrada.taxas)
   if (!avisoTaxas.ok) campos.taxas = avisoTaxas.erro
 
+  // Produto é opcional. Se veio um id, ele precisa existir: o formulário pode
+  // ter sido aberto antes de o produto ser excluído em outra janela.
+  const produtoId = entrada.produtoId ?? null
+  if (produtoId !== null) {
+    if (!Number.isInteger(produtoId) || produtoId <= 0) {
+      campos.produtoId = 'Produto inválido.'
+    } else if (!produtoExiste(banco, produtoId)) {
+      campos.produtoId = 'O produto escolhido não existe mais. Escolha outro ou nenhum.'
+    }
+  }
+
   if (Object.keys(campos).length > 0) return { ok: false, erro: MENSAGEM_CAMPOS, campos }
 
   // As validações acima já garantiram os valores; o retorno mantém o tipo estreito.
@@ -267,8 +289,17 @@ function validarEntrada(entrada: EntradaVenda): ResultadoValidacao {
       canal: textoOpcional(entrada.canal),
       valorCentavos: avisoValor.valorCentavos,
       taxasCentavos: avisoTaxas.valorCentavos,
-      observacao: textoOpcional(entrada.observacao)
+      observacao: textoOpcional(entrada.observacao),
+      produtoId
     }
+  }
+}
+
+function produtoExiste(banco: DatabaseSync, id: number): boolean {
+  try {
+    return banco.prepare('SELECT id FROM produtos WHERE id = ?').get(id) !== undefined
+  } catch {
+    return false
   }
 }
 
@@ -295,6 +326,8 @@ function paraVenda(linha: LinhaVenda): Venda {
     taxasCentavos: linha.taxas_centavos,
     liquidoCentavos: linha.valor_centavos - linha.taxas_centavos,
     observacao: linha.observacao,
+    produtoId: linha.produto_id,
+    produtoNome: linha.produto_nome,
     criadoEm: linha.criado_em,
     atualizadoEm: linha.atualizado_em
   }

@@ -11,6 +11,7 @@ import {
   listarInsumosAtivos,
   obterInsumo
 } from './insumos'
+import { criarProduto } from './produtos'
 
 // Serviço de insumos com as migrations reais em `:memory:`.
 
@@ -177,6 +178,27 @@ describe('excluir insumo', () => {
     const resultado = excluirInsumo(banco, 999999)
     expect(resultado.ok).toBe(false)
     if (!resultado.ok) expect(resultado.erro).toBe('Insumo não encontrado.')
+  })
+
+  it('recusa insumo usado por produto e pede para desativar', () => {
+    const insumo = criar()
+    const produto = criarProduto(banco, {
+      nome: 'Suporte',
+      insumoId: insumo.id,
+      pesoGramas: '120',
+      horas: '3,5',
+      preco: '32,41'
+    })
+    expect(produto.ok).toBe(true)
+
+    const resultado = excluirInsumo(banco, insumo.id)
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) {
+      expect(resultado.erro).toBe(
+        'Este insumo está sendo usado por um produto. Desative-o em vez de excluir.'
+      )
+    }
+    expect(obterInsumo(banco, insumo.id).ok).toBe(true)
   })
 })
 

@@ -2,7 +2,7 @@
 
 Este arquivo é a **memória entre sessões**. O agente lê no início e atualiza no fim de cada etapa.
 
-Última atualização: 27/11/2026 — etapa 09 concluída.
+Última atualização: 01/12/2026 — etapa 10 concluída.
 
 ## Etapas
 
@@ -15,6 +15,7 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - [x] 07 — Backup, exportar e importar
 - [x] 08 — Empacotamento (instalador)
 - [x] 09 — (opcional) Insumos e calculadora de custo
+- [x] 10 — Produtos com custo detalhado e escolha na venda
 
 ### Etapa 01 — o que foi feito
 
@@ -110,6 +111,17 @@ Este arquivo é a **memória entre sessões**. O agente lê no início e atualiz
 - **Telas:** menu **Insumos** (depois de Categorias) e rotas `/insumos`, `/insumos/nova`, `/insumos/:id/editar`, `/insumos/calculadora` e `/insumos/configuracoes`. A lista mostra nome, tipo, material, cor, marca, preço pago, peso do rolo e **custo por grama** (`R$ 0,0899/g`), com desativar/reativar e excluir via `ConfirmarModal`. O formulário valida nome, tipo, peso > 0 e preço > 0. A calculadora começa com os parâmetros salvos (editáveis sem salvar), usa só insumos **ativos** e mostra cada parcela, subtotal, perdas, custo total, taxa, preço sugerido e lucro estimado, com a nota de que é estimativa e **não entra no resumo mensal**. As configurações têm padrões razoáveis (`0,95`, `150`, `0,50`, `10`, `50`, `10`) e são rotuladas como estimativas.
 - **Testes novos (48, total 222):** `src/shared/insumos.test.ts` (conversão de gramas, `89,90 / 1.000 g = 0,0899`, formatação e tipos), `src/shared/calculadora.test.ts` (exemplo feito à mão centavo por centavo — material 1079, energia 50, embalagem 50, subtotal 1179, perdas 118, custo 1297, taxa 324, preço 3241 e lucro 1620 —, margem + taxa ≥ 100% e erros por campo), `src/main/servicos/insumos.test.ts` (CRUD, inativos fora da calculadora, validações e ordenação), `src/main/servicos/configuracoes.test.ts` (padrões, mescla, atualização sem duplicar, validações) e `src/main/db/inicializar.test.ts` (primeiro uso sem backup, banco populado com backup **sem** `insumos`, um backup por dia e falha de backup sem bloquear a migration). `migrar.test.ts` foi atualizado para 5 tabelas/2 migrations e ganhou CHECKs de insumos e aplicação da 002 num banco já populado.
 - **`README.md`** ganhou a seção **Insumos e calculadora de preço**, com o passo a passo e o aviso de que o cálculo é informativo.
+
+### Etapa 10 — o que foi feito
+
+- **Migration `003_produtos.sql`** (a 001 e a 002 não foram tocadas) criando `produtos` (nome, insumo, peso da peça em gramas, tempo de impressão em horas, preço em centavos e `ativo`) e adicionando `vendas.produto_id`. CHECKs recusam peso/tempo/preço não positivos e `ativo` fora de 0/1. `insumo_id` usa `ON DELETE RESTRICT` e `produto_id` usa `ON DELETE SET NULL`, com índices nos dois. Registrada em `src/main/db/migrations/index.ts`.
+- **Custo reaproveita a calculadora:** `src/shared/produtos.ts` (`calcularCustoProduto` e `margemDoProduto`) chama `calcularComTexto` com o custo por grama do insumo e as configurações salvas. Se a configuração salva tiver texto inválido, cai nos padrões; só devolve `null` se nem os padrões formarem uma conta válida. O custo **não é gravado**: é recalculado na leitura, então acompanha o preço atual do filamento.
+- **Serviço `src/main/servicos/produtos.ts`:** listar (ativos primeiro), listar ativos, obter, criar, atualizar, ativar/desativar e excluir. Valida nome, insumo existente, peso > 0, tempo > 0 e preço > 0, com mensagens por campo. O DTO `Produto` traz custo estimado, lucro (`preço − custo`), margem (`lucro ÷ preço`) e o preço que a calculadora sugeriria. Excluir um produto mantém as vendas antigas (o vínculo vira `NULL`). `excluirInsumo` agora bloqueia insumo usado por produto com a mensagem "Este insumo está sendo usado por um produto. Desative-o em vez de excluir.".
+- **IPC e preload:** handlers em `src/main/ipc/produtos.ts` (`produtos:listar|listarAtivos|obter|criar|atualizar|definirAtivo|excluir`), guards novos em `shared/payload.ts` (`ehEntradaProduto`, `ehEntradaProdutoComId`, `ehEntradaAtivoProduto`, além do `produtoId` opcional na venda), contrato em `shared/tipos.ts` e `window.api.produtos`.
+- **Telas:** menu **Produtos** (depois de Insumos) e rotas `/produtos`, `/produtos/novo` e `/produtos/:id/editar`. A lista mostra nome, insumo, peso, tempo, custo estimado, preço, lucro e margem, com desativar/reativar e excluir via `ConfirmarModal`. O formulário tem o select de insumo, peso, tempo e preço, e um painel ao lado com a conta ao vivo (material, energia, embalagem, subtotal, perdas, custo total, preço sugerido, lucro e margem com o preço digitado).
+- **Venda com produto:** o formulário ganhou o select **Produto** (só ativos, mais o produto atual quando a venda editada aponta para um inativo, marcado como "(inativo)"). Escolher um produto preenche descrição e valor, que continuam editáveis; "Sem produto" não apaga o que já foi digitado. Duplicar copia o produto, "Salvar e adicionar outro" limpa, e a lista de vendas ganhou a coluna **Produto**.
+- **Testes novos (29, total 251):** `src/shared/produtos.test.ts` (exemplo do prompt centavo por centavo — custo 1297 e sugerido 3241 —, fallback para os padrões e margem) e `src/main/servicos/produtos.test.ts` (CRUD, validações, custo acompanhando insumo/configurações, inativos fora do formulário de venda, exclusão preservando a venda e bloqueio de exclusão do insumo). `migrar.test.ts` passou a esperar 6 tabelas/3 migrations e ganhou a 003 num banco populado, CHECKs de produtos e o `SET NULL` da venda. `vendas.test.ts`, `payload.test.ts`, `insumos.test.ts` e `inicializar.test.ts` foram atualizados para o vínculo e para o backup anterior à 003.
+- **Nenhuma dependência nova.**
 
 ## Versões usadas
 
@@ -225,9 +237,28 @@ npm run dist       # gera o instalador em release/ (Windows)
 - 27/11/2026 — **Insumos inativos somem da calculadora, não da lista:** `listarInsumosAtivos` é usado só pela calculadora; a tela de insumos mostra todos, com os inativos no fim e o botão "Reativar". Excluir é definitivo e sempre pede confirmação no `ConfirmarModal`.
 - 27/11/2026 — **Peso do rolo em gramas inteiras:** `paraGramas` aceita `1000` ou `1.000` e recusa decimais/zero/negativos. O custo por grama não é gravado: é derivado de preço ÷ peso, então editar qualquer um dos dois atualiza a lista e a calculadora na hora.
 - 27/11/2026 — Nenhuma dependência nova na etapa 09.
+- 01/12/2026 — **Custo do produto é informativo**, como o dono escolheu: o filamento já entra como despesa, então descontar o custo da peça contaria duas vezes. O produto guarda insumo, peso e tempo, e a tela mostra custo/lucro/margem da peça; o resumo mensal continua com a mesma regra.
+- 01/12/2026 — **O custo não é gravado**, é calculado na leitura com o preço atual do insumo e as configurações da calculadora. Editar o preço do rolo ou um parâmetro atualiza o custo de todos os produtos sem migração de dados. O preço de venda do produto é gravado (é ele que preenche a venda).
+- 01/12/2026 — **Preço sugerido é só referência:** o formulário mostra o que a calculadora sugeriria com a margem/taxa configuradas, mas o produto guarda o preço que o dono decidir. A venda usa o preço gravado, não o sugerido.
+- 01/12/2026 — **Peso e tempo em `REAL`:** aceitam decimais (`12,5 g`, `3,5 h`) e são convertidos por `paraNumero`, a mesma regra da calculadora (vírgula decimal). O preço continua inteiro em centavos, como todo dinheiro do app.
+- 01/12/2026 — **Exclusões:** insumo usado por produto não pode ser excluído (`ON DELETE RESTRICT`) e a tela manda desativar; produto pode ser excluído e as vendas antigas continuam com `produto_id = NULL` (`ON DELETE SET NULL`), sem guardar o nome antigo. Produto inativo some do formulário de venda, mas continua na lista com "Reativar".
+- 01/12/2026 — **Escolha do produto na venda só preenche na ação do usuário:** selecionar um produto sobrescreve descrição e valor (ambos editáveis); escolher "Sem produto" não apaga o que já foi digitado. Duplicar copia o vínculo; "Salvar e adicionar outro" limpa o produto junto com o resto.
+- 01/12/2026 — Nenhuma dependência nova na etapa 10.
 
 ## Pendências / dúvidas
 
+- Nenhuma impeditiva. Observações da etapa 10:
+  - `npm run typecheck`, `npm test` (**251 testes**, 29 novos), `npm run build` e `npx eslint` nos arquivos novos/alterados passam (0 erros; os avisos de CRLF são antigos do checkout). Nenhuma dependência nova.
+  - A janela não foi aberta nesta sessão; conferir manualmente com `npm run dev`:
+    1. **Insumos → Novo insumo**: cadastrar PLA de 1.000 g por `89,90` (custo `R$ 0,0899/g`).
+    2. **Produtos → Novo produto**: "Suporte de headset", insumo PLA, peso `120`, tempo `3,5`, preço `32,41`. O painel deve mostrar material `R$ 10,79`, energia `R$ 0,50`, embalagem `R$ 0,50`, subtotal `R$ 11,79`, perdas `R$ 1,18`, custo `R$ 12,97`, preço sugerido `R$ 32,41`, lucro `R$ 19,44` e margem `60%`. Salvar e conferir a linha na lista.
+    3. **Vendas → Nova venda**: escolher o produto; descrição e valor devem ser preenchidos e continuar editáveis. Salvar e conferir a coluna **Produto** na lista.
+    4. **Editar a venda** e trocar para "Sem produto"; o vínculo deve sumir. **Duplicar** uma venda com produto deve copiar o produto.
+    5. **Produtos → Desativar** o produto: ele continua na lista (Inativo) e some do select de venda. Reativar e conferir que volta.
+    6. **Tentar excluir o insumo** usado pelo produto: deve aparecer a mensagem para desativar. Excluir o produto: `ConfirmarModal`; a venda antiga continua e a coluna Produto fica "—".
+    7. **Resumo mensal** antes e depois: os cartões não podem mudar (o custo do produto não entra no lucro).
+    8. **Atualização de banco:** abrir com o banco `-dev` existente; o backup do dia deve ser criado antes da 003 (sem a tabela `produtos`) e os dados antigos devem continuar.
+  - Conferido por teste automatizado: a 003 aplicada num banco só com 001+002 preserva a venda e deixa `produto_id` nulo; `ON DELETE RESTRICT` segura o insumo; `ON DELETE SET NULL` preserva a venda ao excluir o produto; inativos ficam fora de `listarProdutosAtivos`; o custo acompanha o preço do insumo e as configurações.
 - Nenhuma impeditiva. Observações da etapa 09:
   - `npm run typecheck`, `npm test` (**222 testes**, 48 novos), `npm run build` e `npx eslint` nos arquivos novos/alterados passam (0 problemas). O `npm run lint` do projeto continua com avisos antigos de CRLF (o checkout usa `core.autocrlf=true` e o prettier espera LF), nenhum deles da etapa 09.
   - A janela não foi aberta nesta sessão; conferir manualmente com `npm run dev`:

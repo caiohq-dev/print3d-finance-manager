@@ -92,6 +92,24 @@ Em **Insumos → Calculadora**, escolha o insumo, o peso da peça (g) e o tempo 
 
 O resultado é uma **estimativa de precificação**; confira o custo do insumo e os parâmetros antes de usar o preço.
 
+## Produtos e escolha na venda
+
+O menu **Produtos** cadastra as peças que você vende, com o custo detalhado. O custo é **informativo**: como o filamento já é lançado como despesa, ele **não** é descontado de novo no lucro mensal.
+
+Em **Produtos → Novo produto**, informe:
+
+- **nome** da peça (ex.: "Suporte de headset");
+- **insumo** (filamento/resina já cadastrado);
+- **peso da peça** em gramas (aceita decimais, ex.: `120` ou `12,5`);
+- **tempo de impressão** em horas (ex.: `3,5`);
+- **preço de venda**.
+
+O painel ao lado mostra a conta ao vivo, com as mesmas regras e configurações da calculadora: material, energia, embalagem, subtotal, perdas, custo total, preço sugerido, lucro e margem com o preço digitado. O preço sugerido é só uma referência; o produto guarda o preço que você escolher.
+
+Na lista aparecem custo estimado, preço, lucro e margem. **Desativar** esconde o produto do formulário de venda sem apagá-lo da lista; **Reativar** traz de volta. **Excluir** apaga o produto, mas as vendas antigas continuam (só perdem o vínculo). Um insumo usado por algum produto não pode ser excluído — desative-o.
+
+No formulário de venda, o campo **Produto** lista só os produtos ativos. Ao escolher um, a **descrição** e o **valor** são preenchidos com o nome e o preço; os dois continuam editáveis para desconto, frete etc. "Sem produto" deixa a venda livre. Duplicar uma venda copia o produto, e a lista de vendas mostra a coluna **Produto**.
+
 ## CSV (exportar e importar)
 
 A tela **Dados** exporta vendas e despesas e importa o histórico da planilha. O formato foi escolhido para o Excel em português abrir direto:

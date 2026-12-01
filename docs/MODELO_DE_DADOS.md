@@ -77,9 +77,7 @@ CREATE INDEX idx_despesas_categoria ON despesas(categoria_id);
 - `atualizado_em` é atualizado a cada edição.
 - `PRAGMA foreign_keys = ON` em toda conexão (e há teste provando que a chave estrangeira é respeitada).
 
-## Etapa 09 (opcional) — não criar antes
-
-Em uma migration nova (`00N_insumos.sql`):
+## Etapa 09 — `002_insumos.sql`
 
 ```sql
 CREATE TABLE insumos (
@@ -101,3 +99,28 @@ CREATE TABLE configuracoes (
 ```
 
 Exceção à regra de centavos: parâmetros da calculadora (tarifa de kWh, potência da impressora, % de perdas etc.) ficam como texto decimal em `configuracoes` e são convertidos para `number` só dentro da calculadora, arredondando o resultado final para centavos. Isso vale **só** para a calculadora, que é informativa.
+
+## Etapa 10 — `003_produtos.sql`
+
+```sql
+CREATE TABLE produtos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL,
+  insumo_id INTEGER NOT NULL REFERENCES insumos(id) ON DELETE RESTRICT,
+  peso_gramas REAL NOT NULL CHECK (peso_gramas > 0),
+  horas_impressao REAL NOT NULL CHECK (horas_impressao > 0),
+  preco_centavos INTEGER NOT NULL CHECK (preco_centavos > 0),
+  ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1))
+);
+CREATE INDEX idx_produtos_insumo ON produtos(insumo_id);
+
+ALTER TABLE vendas ADD COLUMN produto_id INTEGER REFERENCES produtos(id) ON DELETE SET NULL;
+CREATE INDEX idx_vendas_produto ON vendas(produto_id);
+```
+
+- O custo do produto **não é gravado**: é calculado na leitura com o preço atual do insumo e as configurações da calculadora (material + energia + embalagem + perdas). Assim, quando o preço do filamento muda, o custo estimado acompanha.
+- `peso_gramas` e `horas_impressao` são `REAL` porque aceitam decimais (ex.: `12,5 g` e `3,5 h`). O preço continua inteiro em centavos.
+- `insumos` usados por algum produto não podem ser excluídos (`ON DELETE RESTRICT`); a interface orienta desativar.
+- `vendas.produto_id` é opcional. Excluir o produto não apaga a venda: o vínculo vira `NULL` (`ON DELETE SET NULL`), e o nome antigo não é preservado.
+- Produto inativo continua na lista de produtos, mas não aparece no formulário de venda.
+- O custo é **informativo**: não entra no lucro mensal, porque o filamento já é lançado como despesa.

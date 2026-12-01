@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { EntradaVenda, FiltroVendas, Venda } from '../../shared/tipos'
 import { migrar } from '../db/migrar'
+import { criarInsumo } from './insumos'
+import { criarProduto } from './produtos'
 import {
   atualizarVenda,
   criarVenda,
@@ -39,6 +41,31 @@ function criar(dados: Partial<EntradaVenda> = {}): Venda {
 function contar(): number {
   const linha = banco.prepare('SELECT COUNT(*) AS n FROM vendas').get() as { n: number }
   return Number(linha.n)
+}
+
+/** Insumo + produto para as vendas com vínculo. */
+function criarProdutoTeste(): number {
+  const insumo = criarInsumo(banco, {
+    nome: 'PLA preto 1 kg',
+    tipo: 'filamento',
+    material: 'PLA',
+    cor: 'Preto',
+    marca: '',
+    pesoGramas: '1000',
+    preco: '89,90'
+  })
+  if (!insumo.ok) throw new Error(`falhou criar insumo: ${insumo.erro}`)
+
+  const produto = criarProduto(banco, {
+    nome: 'Suporte de headset',
+    insumoId: insumo.dados.id,
+    pesoGramas: '120',
+    horas: '3,5',
+    preco: '32,41'
+  })
+  if (!produto.ok) throw new Error(`falhou criar produto: ${produto.erro}`)
+
+  return produto.dados.id
 }
 
 describe('criar venda', () => {
@@ -410,6 +437,86 @@ describe('casos de borda', () => {
 
     expect(resultado.ok).toBe(false)
     expect(contar()).toBe(0)
+  })
+})
+
+describe('venda com produto', () => {
+  it('sem produto, grava o vínculo como nulo', () => {
+    const venda = criar()
+    expect(venda.produtoId).toBeNull()
+    expect(venda.produtoNome).toBeNull()
+  })
+
+  it('guarda o produto escolhido e devolve o nome na consulta', () => {
+    const produtoId = criarProdutoTeste()
+    const venda = criar({ produtoId, valor: '32,41' })
+
+    expect(venda.produtoId).toBe(produtoId)
+    expect(venda.produtoNome).toBe('Suporte de headset')
+
+    const lista = listarVendas(banco, { mes: '2026-11' })
+    expect(lista.ok).toBe(true)
+    if (lista.ok) {
+      expect(lista.dados.vendas[0].produtoId).toBe(produtoId)
+      expect(lista.dados.vendas[0].produtoNome).toBe('Suporte de headset')
+    }
+  })
+
+  it('recusa produto inexistente, com erro no campo, sem gravar', () => {
+    const resultado = criarVenda(banco, {
+      data: '2026-11-06',
+      cliente: '',
+      descricao: 'Venda',
+      canal: '',
+      valor: '10',
+      taxas: '',
+      observacao: '',
+      produtoId: 999999
+    })
+
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) {
+      expect(resultado.campos?.produtoId).toBe(
+        'O produto escolhido não existe mais. Escolha outro ou nenhum.'
+      )
+    }
+    expect(contar()).toBe(0)
+  })
+
+  it('editar troca ou remove o vínculo', () => {
+    const produtoId = criarProdutoTeste()
+    const venda = criar({ produtoId })
+
+    const semProduto = atualizarVenda(banco, {
+      id: venda.id,
+      data: venda.data,
+      cliente: 'Maria',
+      descricao: venda.descricao,
+      canal: 'Shopee',
+      valor: '10',
+      taxas: '',
+      observacao: '',
+      produtoId: null
+    })
+    expect(semProduto.ok).toBe(true)
+    if (semProduto.ok) {
+      expect(semProduto.dados.produtoId).toBeNull()
+      expect(semProduto.dados.produtoNome).toBeNull()
+    }
+
+    const comProduto = atualizarVenda(banco, {
+      id: venda.id,
+      data: venda.data,
+      cliente: 'Maria',
+      descricao: venda.descricao,
+      canal: 'Shopee',
+      valor: '10',
+      taxas: '',
+      observacao: '',
+      produtoId
+    })
+    expect(comProduto.ok).toBe(true)
+    if (comProduto.ok) expect(comProduto.dados.produtoNome).toBe('Suporte de headset')
   })
 })
 

@@ -214,6 +214,7 @@ export default function Vendas(): React.JSX.Element {
               <th>Data</th>
               <th>Cliente</th>
               <th>Descrição</th>
+              <th>Produto</th>
               <th>Canal</th>
               <th className="numero">Valor</th>
               <th className="numero">Taxas</th>
@@ -227,6 +228,7 @@ export default function Vendas(): React.JSX.Element {
                 <td>{dataBR(venda.data)}</td>
                 <td>{venda.cliente ?? '—'}</td>
                 <td>{venda.descricao}</td>
+                <td>{venda.produtoNome ?? '—'}</td>
                 <td>{venda.canal ?? '—'}</td>
                 <td className="numero">{formatarBRL(venda.valorCentavos)}</td>
                 <td className="numero">{formatarBRL(venda.taxasCentavos)}</td>
@@ -249,21 +251,21 @@ export default function Vendas(): React.JSX.Element {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={4}>Faturamento bruto</td>
+              <td colSpan={5}>Faturamento bruto</td>
               <td className="numero" colSpan={3}>
                 {formatarBRL(lista.totalCentavos)}
               </td>
               <td />
             </tr>
             <tr>
-              <td colSpan={4}>Taxas</td>
+              <td colSpan={5}>Taxas</td>
               <td className="numero" colSpan={3}>
                 {formatarBRL(lista.totalTaxasCentavos)}
               </td>
               <td />
             </tr>
             <tr>
-              <td colSpan={4}>Receita líquida</td>
+              <td colSpan={5}>Receita líquida</td>
               <td className="numero" colSpan={3}>
                 {formatarBRL(lista.totalLiquidoCentavos)}
               </td>

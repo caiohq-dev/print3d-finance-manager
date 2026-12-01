@@ -86,6 +86,10 @@ export type Venda = {
   /** `valor_centavos - taxas_centavos`, calculado no serviço. */
   liquidoCentavos: number
   observacao: string | null
+  /** Produto escolhido no formulário; `null` em venda livre. */
+  produtoId: number | null
+  /** Nome do produto no momento da consulta (o produto pode ter sido excluído). */
+  produtoNome: string | null
   criadoEm: string
   atualizadoEm: string
 }
@@ -119,6 +123,8 @@ export type EntradaVenda = {
   valor: string
   taxas: string
   observacao: string
+  /** Produto escolhido; ausente/`null` = venda sem produto. */
+  produtoId?: number | null
 }
 
 /** Indicadores do mês do resumo (todos em centavos, exceto `margem`). */
@@ -255,6 +261,40 @@ export type EntradaInsumo = {
 }
 
 /**
+ * Produto com custo detalhado (etapa 10). O custo é uma **estimativa
+ * informativa** calculada com o preço atual do insumo e as configurações da
+ * calculadora; ele não é descontado do lucro mensal.
+ */
+export type Produto = {
+  id: number
+  nome: string
+  insumoId: number
+  insumoNome: string
+  pesoGramas: number
+  horasImpressao: number
+  /** Preço de venda usado para preencher a venda. */
+  precoCentavos: number
+  ativo: boolean
+  /** Material + energia + embalagem + perdas, com as configurações atuais. */
+  custoCentavos: number
+  /** `precoCentavos - custoCentavos` (antes das taxas da venda). */
+  lucroCentavos: number
+  /** Lucro ÷ preço, em %, com uma casa decimal. */
+  margemPercentual: number
+  /** Preço que a calculadora sugeriria com a margem/taxa configuradas. */
+  precoSugeridoCentavos: number
+}
+
+/** O que o formulário de produto envia. Peso, horas e preço são texto digitado. */
+export type EntradaProduto = {
+  nome: string
+  insumoId: number
+  pesoGramas: string
+  horas: string
+  preco: string
+}
+
+/**
  * Parâmetros da calculadora guardados em `configuracoes` como texto decimal.
  * A conversão para número acontece só na calculadora (etapa 09).
  */
@@ -336,6 +376,17 @@ export type Api = {
     criar: (entrada: EntradaInsumo) => Promise<Resultado<Insumo>>
     atualizar: (entrada: EntradaInsumo & { id: number }) => Promise<Resultado<Insumo>>
     definirAtivo: (entrada: { id: number; ativo: boolean }) => Promise<Resultado<Insumo>>
+    excluir: (id: number) => Promise<Resultado<null>>
+  }
+  produtos: {
+    /** Todos os produtos, ativos primeiro, com custo/lucro estimados. */
+    listar: () => Promise<Resultado<Produto[]>>
+    /** Só os ativos, para o formulário de venda. */
+    listarAtivos: () => Promise<Resultado<Produto[]>>
+    obter: (id: number) => Promise<Resultado<Produto>>
+    criar: (entrada: EntradaProduto) => Promise<Resultado<Produto>>
+    atualizar: (entrada: EntradaProduto & { id: number }) => Promise<Resultado<Produto>>
+    definirAtivo: (entrada: { id: number; ativo: boolean }) => Promise<Resultado<Produto>>
     excluir: (id: number) => Promise<Resultado<null>>
   }
   calculadora: {

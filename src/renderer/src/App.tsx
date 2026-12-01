@@ -10,6 +10,8 @@ import DespesaForm from './paginas/DespesaForm'
 import InsumoForm from './paginas/InsumoForm'
 import Insumos from './paginas/Insumos'
 import NaoEncontrada from './paginas/NaoEncontrada'
+import ProdutoForm from './paginas/ProdutoForm'
+import Produtos from './paginas/Produtos'
 import Resumo from './paginas/Resumo'
 import Vendas from './paginas/Vendas'
 import VendaForm from './paginas/VendaForm'
@@ -35,6 +37,9 @@ function Layout(): React.JSX.Element {
           <NavLink to="/insumos" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
             Insumos
           </NavLink>
+          <NavLink to="/produtos" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
+            Produtos
+          </NavLink>
           <NavLink to="/dados" className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
             Dados
           </NavLink>
@@ -58,6 +63,9 @@ function Layout(): React.JSX.Element {
           <Route path="/insumos/calculadora" element={<Calculadora />} />
           <Route path="/insumos/configuracoes" element={<CalculadoraConfiguracoes />} />
           <Route path="/insumos/:id/editar" element={<InsumoForm key="editar" />} />
+          <Route path="/produtos" element={<Produtos />} />
+          <Route path="/produtos/novo" element={<ProdutoForm key="novo" />} />
+          <Route path="/produtos/:id/editar" element={<ProdutoForm key="editar" />} />
           <Route path="/dados" element={<Dados />} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>

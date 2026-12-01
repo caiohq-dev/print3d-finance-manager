@@ -52,6 +52,15 @@ const api: Api = {
     definirAtivo: (entrada) => ipcRenderer.invoke('insumos:definirAtivo', entrada),
     excluir: (id: number) => ipcRenderer.invoke('insumos:excluir', id)
   },
+  produtos: {
+    listar: () => ipcRenderer.invoke('produtos:listar'),
+    listarAtivos: () => ipcRenderer.invoke('produtos:listarAtivos'),
+    obter: (id: number) => ipcRenderer.invoke('produtos:obter', id),
+    criar: (entrada) => ipcRenderer.invoke('produtos:criar', entrada),
+    atualizar: (entrada) => ipcRenderer.invoke('produtos:atualizar', entrada),
+    definirAtivo: (entrada) => ipcRenderer.invoke('produtos:definirAtivo', entrada),
+    excluir: (id: number) => ipcRenderer.invoke('produtos:excluir', id)
+  },
   calculadora: {
     obterConfiguracoes: () => ipcRenderer.invoke('calculadora:obterConfiguracoes'),
     salvarConfiguracoes: (entrada) => ipcRenderer.invoke('calculadora:salvarConfiguracoes', entrada)

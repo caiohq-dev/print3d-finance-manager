@@ -48,7 +48,7 @@ const CATEGORIAS_INICIAIS = [
 ]
 
 describe('migrations (banco :memory:)', () => {
-  it('cria as 5 tabelas do modelo (e os índices)', () => {
+  it('cria as 6 tabelas do modelo (e os índices)', () => {
     const banco = bancoMigrado()
     const tabelas = nomesDasTabelas(banco)
 
@@ -56,6 +56,7 @@ describe('migrations (banco :memory:)', () => {
     expect(tabelas).toContain('vendas')
     expect(tabelas).toContain('despesas')
     expect(tabelas).toContain('insumos')
+    expect(tabelas).toContain('produtos')
     expect(tabelas).toContain('configuracoes')
     expect(tabelas).toContain('schema_migrations')
 
@@ -64,7 +65,13 @@ describe('migrations (banco :memory:)', () => {
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"
     ).map((linha) => String(linha['name']))
     expect(indices).toEqual(
-      expect.arrayContaining(['idx_vendas_data', 'idx_despesas_data', 'idx_despesas_categoria'])
+      expect.arrayContaining([
+        'idx_vendas_data',
+        'idx_vendas_produto',
+        'idx_despesas_data',
+        'idx_despesas_categoria',
+        'idx_produtos_insumo'
+      ])
     )
     banco.close()
   })
@@ -79,7 +86,7 @@ describe('migrations (banco :memory:)', () => {
     expect(nomesDasTabelas(banco)).toEqual(tabelasAntes)
     expect(contar(banco, 'SELECT COUNT(*) AS n FROM categorias')).toBe(categoriasAntes)
     // Cada migration registrada uma única vez.
-    expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(2)
+    expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(3)
     banco.close()
   })
 
@@ -178,7 +185,7 @@ describe('migrations (banco :memory:)', () => {
     banco.close()
   })
 
-  it('aplicar a 002 num banco já populado preserva os dados existentes', () => {
+  it('aplicar as migrations novas num banco já populado preserva os dados existentes', () => {
     const banco = novoBanco()
     // Simula a instalação antiga: só a 001 aplicada e já com dados do usuário.
     banco.exec(`
@@ -204,14 +211,17 @@ describe('migrations (banco :memory:)', () => {
       )
       .run('2026-11-06', 'Suporte', 15000, 1500)
 
-    // As tabelas da etapa 09 ainda não existem antes da migration.
+    // As tabelas das etapas 09 e 10 ainda não existem antes das migrations.
     expect(nomesDasTabelas(banco)).not.toContain('insumos')
+    expect(nomesDasTabelas(banco)).not.toContain('produtos')
     expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(1)
 
     expect(() => migrar(banco)).not.toThrow()
 
-    expect(nomesDasTabelas(banco)).toEqual(expect.arrayContaining(['insumos', 'configuracoes']))
-    expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(2)
+    expect(nomesDasTabelas(banco)).toEqual(
+      expect.arrayContaining(['insumos', 'produtos', 'configuracoes'])
+    )
+    expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(3)
 
     // Nada do usuário se perdeu.
     expect(contar(banco, 'SELECT COUNT(*) AS n FROM categorias')).toBe(CATEGORIAS_INICIAIS.length)
@@ -223,7 +233,7 @@ describe('migrations (banco :memory:)', () => {
         .get('Conta de luz')?.['valor_centavos']
     ).toBe(12345)
 
-    // E a 002 funciona no banco atualizado.
+    // E as tabelas novas funcionam no banco atualizado.
     expect(() =>
       banco
         .prepare(
@@ -232,6 +242,135 @@ describe('migrations (banco :memory:)', () => {
         )
         .run('PLA preto', 'filamento', 1000, 8990)
     ).not.toThrow()
+    const insumoId = Number(banco.prepare('SELECT id FROM insumos LIMIT 1').get()?.['id'])
+    expect(() =>
+      banco
+        .prepare(
+          `INSERT INTO produtos (nome, insumo_id, peso_gramas, horas_impressao, preco_centavos)
+           VALUES (?, ?, ?, ?, ?)`
+        )
+        .run('Suporte', insumoId, 120, 3.5, 3241)
+    ).not.toThrow()
+    banco.close()
+  })
+
+  it('aplicar a 003 num banco já populado preserva as vendas e o vínculo fica nulo', () => {
+    const banco = novoBanco()
+    // Instalação da etapa 09: 001 e 002 já aplicadas, com uma venda registrada.
+    banco.exec(`
+      CREATE TABLE schema_migrations (
+        id TEXT PRIMARY KEY,
+        aplicada_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+      )
+    `)
+    for (const migration of migrations.slice(0, 2)) {
+      banco.exec(migration.sql)
+      banco.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(migration.id)
+    }
+
+    banco
+      .prepare(
+        'INSERT INTO vendas (data, descricao, valor_centavos, taxas_centavos) VALUES (?, ?, ?, ?)'
+      )
+      .run('2026-11-06', 'Suporte antigo', 15000, 1500)
+
+    expect(nomesDasTabelas(banco)).not.toContain('produtos')
+
+    expect(() => migrar(banco)).not.toThrow()
+
+    expect(nomesDasTabelas(banco)).toContain('produtos')
+    expect(contar(banco, 'SELECT COUNT(*) AS n FROM schema_migrations')).toBe(3)
+
+    // A venda antiga continua e sem produto vinculado.
+    const venda = banco.prepare('SELECT descricao, valor_centavos, produto_id FROM vendas').get()
+    expect(venda?.['descricao']).toBe('Suporte antigo')
+    expect(venda?.['valor_centavos']).toBe(15000)
+    expect(venda?.['produto_id']).toBeNull()
+    banco.close()
+  })
+
+  it('recusa produto com insumo inexistente, peso, tempo, preço ou ativo inválidos', () => {
+    const banco = bancoMigrado()
+    const insumoId = Number(
+      banco
+        .prepare(
+          `INSERT INTO insumos (nome, tipo, peso_total_gramas, preco_centavos)
+           VALUES ('PLA', 'filamento', 1000, 8990) RETURNING id`
+        )
+        .get()?.['id']
+    )
+
+    const inserir = (dados: {
+      insumoId?: number
+      peso?: number
+      horas?: number
+      preco?: number
+      ativo?: number
+    }): void => {
+      banco
+        .prepare(
+          `INSERT INTO produtos
+             (nome, insumo_id, peso_gramas, horas_impressao, preco_centavos, ativo)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'Teste',
+          dados.insumoId ?? insumoId,
+          dados.peso ?? 120,
+          dados.horas ?? 3.5,
+          dados.preco ?? 3241,
+          dados.ativo ?? 1
+        )
+    }
+
+    expect(() => inserir({ insumoId: 999999 })).toThrow() // FK
+    expect(() => inserir({ peso: 0 })).toThrow()
+    expect(() => inserir({ peso: -1 })).toThrow()
+    expect(() => inserir({ horas: 0 })).toThrow()
+    expect(() => inserir({ preco: 0 })).toThrow()
+    expect(() => inserir({ ativo: 2 })).toThrow()
+    expect(contar(banco, 'SELECT COUNT(*) AS n FROM produtos')).toBe(0)
+
+    // Controle: valores válidos gravam; ativo tem padrão.
+    expect(() => inserir({})).not.toThrow()
+    expect(contar(banco, 'SELECT COUNT(*) AS n FROM produtos')).toBe(1)
+
+    // Insumo usado por produto não pode ser excluído (RESTRICT).
+    expect(() => banco.prepare('DELETE FROM insumos WHERE id = ?').run(insumoId)).toThrow()
+    banco.close()
+  })
+
+  it('excluir o produto mantém a venda e zera só o vínculo (SET NULL)', () => {
+    const banco = bancoMigrado()
+    const insumoId = Number(
+      banco
+        .prepare(
+          `INSERT INTO insumos (nome, tipo, peso_total_gramas, preco_centavos)
+           VALUES ('PLA', 'filamento', 1000, 8990) RETURNING id`
+        )
+        .get()?.['id']
+    )
+    const produtoId = Number(
+      banco
+        .prepare(
+          `INSERT INTO produtos (nome, insumo_id, peso_gramas, horas_impressao, preco_centavos)
+           VALUES ('Suporte', ?, 120, 3.5, 3241) RETURNING id`
+        )
+        .get(insumoId)?.['id']
+    )
+    banco
+      .prepare(
+        `INSERT INTO vendas (data, descricao, valor_centavos, taxas_centavos, produto_id)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run('2026-11-06', 'Suporte', 3241, 0, produtoId)
+
+    expect(() => banco.prepare('DELETE FROM produtos WHERE id = ?').run(produtoId)).not.toThrow()
+
+    const venda = banco.prepare('SELECT descricao, valor_centavos, produto_id FROM vendas').get()
+    expect(venda?.['descricao']).toBe('Suporte')
+    expect(venda?.['valor_centavos']).toBe(3241)
+    expect(venda?.['produto_id']).toBeNull()
     banco.close()
   })
 })

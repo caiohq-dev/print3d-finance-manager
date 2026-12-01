@@ -65,7 +65,14 @@ describe('prepararBanco', () => {
 
     expect(resultado).toEqual({ backup: null, erroBackup: null })
     expect(nomesDasTabelas(banco)).toEqual(
-      expect.arrayContaining(['categorias', 'vendas', 'despesas', 'insumos', 'configuracoes'])
+      expect.arrayContaining([
+        'categorias',
+        'vendas',
+        'despesas',
+        'insumos',
+        'produtos',
+        'configuracoes'
+      ])
     )
     expect(banco.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get()?.['n']).toBe(
       migrations.length
@@ -92,12 +99,15 @@ describe('prepararBanco', () => {
     const copia = new DatabaseSync(caminhoBackup)
     const tabelasDaCopia = nomesDasTabelas(copia)
     expect(tabelasDaCopia).not.toContain('insumos')
+    expect(tabelasDaCopia).not.toContain('produtos')
     expect(tabelasDaCopia).not.toContain('configuracoes')
     expect(copia.prepare('SELECT COUNT(*) AS n FROM despesas').get()?.['n']).toBe(1)
     copia.close()
 
-    // O banco em uso recebeu a 002 e manteve os dados.
-    expect(nomesDasTabelas(banco)).toEqual(expect.arrayContaining(['insumos', 'configuracoes']))
+    // O banco em uso recebeu a 002 e a 003 e manteve os dados.
+    expect(nomesDasTabelas(banco)).toEqual(
+      expect.arrayContaining(['insumos', 'produtos', 'configuracoes'])
+    )
     expect(banco.prepare('SELECT COUNT(*) AS n FROM despesas').get()?.['n']).toBe(1)
     expect(banco.prepare('SELECT COUNT(*) AS n FROM vendas').get()?.['n']).toBe(1)
     banco.close()
@@ -117,6 +127,7 @@ describe('prepararBanco', () => {
 
     expect(dois).toEqual({ backup: null, erroBackup: null })
     expect(nomesDasTabelas(segundo)).toContain('insumos')
+    expect(nomesDasTabelas(segundo)).toContain('produtos')
     segundo.close()
   })
 
@@ -135,7 +146,9 @@ describe('prepararBanco', () => {
     expect(resultado.backup).toBeNull()
     expect(resultado.erroBackup).not.toBeNull()
     // Mesmo sem backup, o banco é atualizado.
-    expect(nomesDasTabelas(banco)).toEqual(expect.arrayContaining(['insumos', 'configuracoes']))
+    expect(nomesDasTabelas(banco)).toEqual(
+      expect.arrayContaining(['insumos', 'produtos', 'configuracoes'])
+    )
     expect(banco.prepare('SELECT COUNT(*) AS n FROM despesas').get()?.['n']).toBe(1)
     banco.close()
   })
